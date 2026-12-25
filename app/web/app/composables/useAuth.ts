@@ -82,6 +82,29 @@ export const useAuth = () => {
     user.value = null;
   }
 
+  /** Signs in as a target user using a short-lived server-signed impersonation JWT. */
+  async function impersonate(userId: string) {
+    const res = await api<ApiResponse<AuthPayload>>(
+      `/auth/impersonate/${userId}`,
+      { method: 'POST' },
+    );
+    token.value = res.data.accessToken;
+    user.value = res.data.user;
+    return res.data.user;
+  }
+
+  /** Exits an active impersonation session and restores the original admin JWT. */
+  async function exitImpersonation() {
+    const res = await api<ApiResponse<AuthPayload>>('/auth/impersonate/exit', {
+      method: 'POST',
+    });
+    token.value = res.data.accessToken;
+    user.value = res.data.user;
+    return res.data.user;
+  }
+
+  const isImpersonating = computed(() => Boolean(user.value?.impersonatedBy));
+
   /** Checks whether the current user holds the given permission key. */
   function hasPermission(key: string) {
     if (user.value?.role?.name === 'super-admin') {
@@ -93,6 +116,7 @@ export const useAuth = () => {
   const isAdmin = computed(
     () =>
       user.value?.role?.name === 'super-admin' ||
+      hasPermission('branch:read') ||
       hasPermission('user:read') ||
       hasPermission('role:read'),
   );
@@ -109,10 +133,13 @@ export const useAuth = () => {
     token,
     user,
     isAdmin,
+    isImpersonating,
     login,
     register,
     fetchMe,
     logout,
+    impersonate,
+    exitImpersonation,
     hasPermission,
     getDefaultRoute,
   };

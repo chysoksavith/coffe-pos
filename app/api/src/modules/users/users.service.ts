@@ -306,6 +306,37 @@ export class UsersService {
     return { id: targetUserId };
   }
 
+  /** Deletes a staff user account while blocking self-delete and super-admin deletion. */
+  async deleteUser(targetUserId: string, actor: AuthenticatedUser) {
+    if (targetUserId === actor.id) {
+      throw new BadRequestException('Cannot delete your own account');
+    }
+
+    const target = await this.prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: {
+        id: true,
+        role: { select: { name: true } },
+        branches: { select: { branchId: true } },
+      },
+    });
+    if (!target) {
+      throw new NotFoundException('User not found');
+    }
+
+    assertAnyBranchAccess(
+      actor,
+      target.branches.map((b) => b.branchId),
+    );
+
+    if (target.role.name === 'super-admin') {
+      throw new BadRequestException('Super-admin accounts cannot be deleted');
+    }
+
+    await this.prisma.user.delete({ where: { id: targetUserId } });
+    return { id: targetUserId };
+  }
+
   /** Replaces a user's branch assignments while enforcing actor branch access. */
   async assignUserBranches(
     targetUserId: string,

@@ -14,6 +14,12 @@ export interface AuthBranchSummary {
   isActive: boolean;
 }
 
+export interface ImpersonatorSummary {
+  id: string;
+  email: string;
+  name: string;
+}
+
 export interface AuthenticatedUser {
   id: string;
   email: string;
@@ -24,6 +30,7 @@ export interface AuthenticatedUser {
   role: AuthRoleSummary;
   permissions: string[];
   branches: AuthBranchSummary[];
+  impersonatedBy?: ImpersonatorSummary | null;
 }
 
 export interface AuthenticatedRequest extends Request {

@@ -21,6 +21,52 @@ export interface RoleSummary {
   label: string;
 }
 
+export interface AuthBranchSummary {
+  id: string;
+  code: string;
+  name: string;
+  isDefault: boolean;
+  isActive: boolean;
+}
+
+export interface ActiveBranchOption {
+  id: string;
+  code: string;
+  name: string;
+  timezone: string;
+  currency: 'USD' | 'KHR';
+  exchangeRateKhr: number;
+  taxRateBps: number;
+  isActive: boolean;
+  isDefault: boolean;
+}
+
+export interface BranchItem {
+  id: string;
+  code: string;
+  name: string;
+  address: string | null;
+  phone: string | null;
+  lat: number | null;
+  lng: number | null;
+  timezone: string;
+  currency: 'USD' | 'KHR';
+  exchangeRateKhr: number;
+  taxRateBps: number;
+  receiptHeader: string | null;
+  receiptFooter: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  _count: { users: number };
+}
+
+export interface ImpersonatorSummary {
+  id: string;
+  email: string;
+  name: string;
+}
+
 export interface AuthUser {
   id: string;
   email: string;
@@ -30,6 +76,8 @@ export interface AuthUser {
   isActive?: boolean;
   role: RoleSummary;
   permissions: string[];
+  branches?: AuthBranchSummary[];
+  impersonatedBy?: ImpersonatorSummary | null;
 }
 
 export interface PermissionItem {
@@ -55,6 +103,16 @@ export interface RoleItem {
   permissions: PermissionItem[];
 }
 
+export interface AdminUserBranchItem {
+  isDefault: boolean;
+  branch: {
+    id: string;
+    code: string;
+    name: string;
+    isActive: boolean;
+  };
+}
+
 export interface AdminUserItem {
   id: string;
   email: string;
@@ -65,4 +123,5 @@ export interface AdminUserItem {
   lastLoginAt: string | null;
   createdAt: string;
   role: RoleSummary;
+  branches?: AdminUserBranchItem[];
 }

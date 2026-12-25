@@ -17,6 +17,7 @@ import {
 interface JwtPayload {
   sub: string;
   email: string;
+  impersonatedBy?: string;
 }
 
 @Injectable()
@@ -54,6 +55,23 @@ export class JwtAuthGuard implements CanActivate {
       throw new ForbiddenException('Account is disabled');
     }
 
+    let impersonatedBy: { id: string; email: string; name: string } | null =
+      null;
+    if (payload.impersonatedBy) {
+      const impersonator = await this.prisma.user.findUnique({
+        where: { id: payload.impersonatedBy },
+        select: { id: true, email: true, name: true, isActive: true },
+      });
+      if (!impersonator || !impersonator.isActive) {
+        throw new UnauthorizedException('Impersonation session is no longer valid');
+      }
+      impersonatedBy = {
+        id: impersonator.id,
+        email: impersonator.email,
+        name: impersonator.name,
+      };
+    }
+
     request.user = {
       id: user.id,
       email: user.email,
@@ -68,6 +86,7 @@ export class JwtAuthGuard implements CanActivate {
       },
       permissions: mapPermissions(user.role.permissions),
       branches: mapUserBranches(user.branches),
+      impersonatedBy,
     };
 
     return true;

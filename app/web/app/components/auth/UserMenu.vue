@@ -10,9 +10,20 @@ const props = withDefaults(
   },
 );
 
-const { token, user, isAdmin, fetchMe, logout } = useAuth();
+const {
+  token,
+  user,
+  isAdmin,
+  isImpersonating,
+  fetchMe,
+  logout,
+  exitImpersonation,
+} = useAuth();
+const { loadBranches } = useActiveBranch();
 const toast = useToast();
 const { t } = useI18n();
+
+const exiting = ref(false);
 
 const initials = computed(() => {
   const name = user.value?.name?.trim() || user.value?.email || 'U';
@@ -29,6 +40,23 @@ onMounted(async () => {
 function closeMenu() {
   if (document.activeElement instanceof HTMLElement) {
     document.activeElement.blur();
+  }
+}
+
+/** Exits impersonation and restores the original admin session. */
+async function handleExitImpersonation() {
+  exiting.value = true;
+  try {
+    closeMenu();
+    await exitImpersonation();
+    await loadBranches();
+    toast.success(t('auth.returnedToAdmin'));
+    await navigateTo('/admin/users');
+  } catch (err: unknown) {
+    const error = err as { data?: { message?: string } };
+    toast.error(error?.data?.message ?? 'Failed to return to admin');
+  } finally {
+    exiting.value = false;
   }
 }
 
@@ -55,7 +83,12 @@ async function handleLogout() {
       type="button"
       tabindex="0"
       :aria-label="t('auth.accountMenu')"
-      class="btn btn-ghost btn-circle avatar placeholder h-9 w-9 min-h-0 border border-base-300/80"
+      class="btn btn-ghost btn-circle avatar placeholder h-9 w-9 min-h-0 border"
+      :class="
+        isImpersonating
+          ? 'border-warning ring-2 ring-warning/40'
+          : 'border-base-300/80'
+      "
       @click="props.hideTooltip?.()"
       @mouseenter="
         props.placement === 'sidebar' &&
@@ -96,8 +129,29 @@ async function handleLogout() {
         </span>
       </div>
 
-      <ul class="p-1.5 flex flex-col gap-0.5">
-        <li v-if="isAdmin">
+      <!-- Back to Admin when impersonating -->
+      <div
+        v-if="isImpersonating"
+        class="p-1.5 bg-warning/10 border-b border-warning/25"
+      >
+        <button
+          type="button"
+          :disabled="exiting"
+          class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-semibold text-warning-content bg-warning/20 hover:bg-warning/30 transition-colors cursor-pointer"
+          @click="handleExitImpersonation"
+        >
+          <i class="fa-solid fa-arrow-rotate-left w-4 text-center text-xs" />
+          <div class="min-w-0 text-left flex-1">
+            <p class="truncate text-xs font-bold">{{ t('auth.backToAdmin') }}</p>
+            <p class="truncate text-[11px] opacity-75">
+              {{ user.impersonatedBy?.name }}
+            </p>
+          </div>
+        </button>
+      </div>
+
+      <ul v-if="isAdmin" class="p-1.5 flex flex-col gap-0.5">
+        <li>
           <NuxtLink
             to="/admin"
             class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-base-content/80 hover:bg-base-200 hover:text-base-content transition-colors"

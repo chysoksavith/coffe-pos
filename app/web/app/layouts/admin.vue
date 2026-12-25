@@ -2,11 +2,34 @@
 import type { AdminNavItem } from '~/components/admin/Sidebar.vue';
 
 const route = useRoute();
-const { hasPermission, user } = useAuth();
+const { hasPermission, user, isImpersonating, exitImpersonation } = useAuth();
+const { loadBranches } = useActiveBranch();
+const toast = useToast();
 const { t } = useI18n();
 
 const sidebarCollapsed = ref(false);
+const exitingImpersonation = ref(false);
 
+/** Restores the original admin session from the impersonation banner. */
+async function handleReturnToAdmin() {
+  exitingImpersonation.value = true;
+  try {
+    await exitImpersonation();
+    await loadBranches();
+    toast.success(t('auth.returnedToAdmin'));
+    await navigateTo('/admin/users');
+  } catch (err: unknown) {
+    const error = err as { data?: { message?: string } };
+    toast.error(error?.data?.message ?? 'Failed to return to admin');
+  } finally {
+    exitingImpersonation.value = false;
+  }
+}
+
+const canReadBranches = computed(
+  () =>
+    user.value?.role?.name === 'super-admin' || hasPermission('branch:read'),
+);
 const canReadUsers = computed(
   () => user.value?.role?.name === 'super-admin' || hasPermission('user:read'),
 );
@@ -22,6 +45,14 @@ const visibleNavItems = computed<AdminNavItem[]>(() => {
       icon: 'fa-solid fa-gauge-high',
     },
   ];
+
+  if (canReadBranches.value) {
+    items.push({
+      label: t('admin.branches'),
+      to: '/admin/branches',
+      icon: 'fa-solid fa-store',
+    });
+  }
 
   const accessChildren: NonNullable<AdminNavItem['children']> = [];
   if (canReadUsers.value) {
@@ -51,7 +82,11 @@ const visibleNavItems = computed<AdminNavItem[]>(() => {
 
 const currentSectionTitle = computed(() => {
   for (const item of visibleNavItems.value) {
-    if (item.to === route.path) {
+    if (
+      item.to &&
+      (item.to === route.path ||
+        (item.to !== '/admin' && route.path.startsWith(`${item.to}/`)))
+    ) {
       return item.label;
     }
     const childMatch = item.children?.find(
@@ -73,6 +108,34 @@ const currentSectionTitle = computed(() => {
     <div
       class="drawer-content flex flex-col min-w-0 w-full h-screen overflow-y-auto"
     >
+      <!-- Impersonation Banner -->
+      <div
+        v-if="isImpersonating && user"
+        class="bg-warning/20 border-b border-warning/40 px-4 lg:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-warning-content"
+      >
+        <div class="flex items-center gap-2 font-medium">
+          <i class="fa-solid fa-user-secret" />
+          <span>
+            {{
+              t('auth.impersonatingBanner', {
+                name: user.name,
+                role: user.role.label,
+              })
+            }}
+          </span>
+        </div>
+        <UiButton
+          variant="warning"
+          size="xs"
+          class="rounded-lg"
+          icon="fa-solid fa-arrow-rotate-left text-[10px]"
+          :loading="exitingImpersonation"
+          @click="handleReturnToAdmin"
+        >
+          {{ t('auth.backToAdmin') }}
+        </UiButton>
+      </div>
+
       <!-- Top Bar -->
       <header
         class="navbar h-16 min-h-16 bg-base-100 border-b border-base-300 px-4 lg:px-6 sticky top-0 z-20"
@@ -91,6 +154,7 @@ const currentSectionTitle = computed(() => {
         </div>
 
         <div class="flex-none flex items-center gap-2">
+          <AdminBranchSwitcher />
           <UiLanguageSwitcher />
           <UiButton to="/" variant="ghost" size="sm">
             <i class="fa-solid fa-cash-register text-xs" />

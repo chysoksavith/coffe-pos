@@ -88,6 +88,7 @@ describe('JwtAuthGuard', () => {
       role: { id: 'r1', name: 'cashier', label: 'Cashier' },
       permissions: ['order:create', 'shift:manage'],
       branches: [],
+      impersonatedBy: null,
     });
   });
 });

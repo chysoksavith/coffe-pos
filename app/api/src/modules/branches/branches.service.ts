@@ -21,6 +21,8 @@ const BRANCH_SELECT = {
   name: true,
   address: true,
   phone: true,
+  lat: true,
+  lng: true,
   timezone: true,
   currency: true,
   exchangeRateKhr: true,
@@ -144,6 +146,8 @@ export class BranchesService {
         name: dto.name.trim(),
         address: dto.address?.trim() || null,
         phone: dto.phone?.trim() || null,
+        lat: dto.lat ?? null,
+        lng: dto.lng ?? null,
         timezone: dto.timezone?.trim() || 'Asia/Phnom_Penh',
         currency: dto.currency ?? 'USD',
         exchangeRateKhr: dto.exchangeRateKhr ?? 4100,
@@ -197,6 +201,8 @@ export class BranchesService {
           ? { address: dto.address.trim() || null }
           : {}),
         ...(dto.phone !== undefined ? { phone: dto.phone.trim() || null } : {}),
+        ...(dto.lat !== undefined ? { lat: dto.lat } : {}),
+        ...(dto.lng !== undefined ? { lng: dto.lng } : {}),
         ...(dto.timezone !== undefined
           ? { timezone: dto.timezone.trim() || 'Asia/Phnom_Penh' }
           : {}),

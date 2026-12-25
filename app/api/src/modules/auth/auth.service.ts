@@ -13,7 +13,9 @@ import {
   AUTH_USER_SELECT,
   mapPermissions,
   mapUserBranches,
+  type AuthenticatedUser,
 } from '../../common/types/auth.types.js';
+import { assertAnyBranchAccess } from '../../common/utils/branch-access.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { LoginDto } from './dto/login.dto.js';
@@ -175,5 +177,112 @@ export class AuthService {
     });
 
     return { id: userId };
+  }
+
+  /** Issues a short-lived signed JWT to act as a target user while embedding the original admin ID. */
+  async impersonateUser(targetUserId: string, actor: AuthenticatedUser) {
+    if (actor.impersonatedBy) {
+      throw new BadRequestException(
+        'Cannot impersonate another user while already impersonating',
+      );
+    }
+    if (targetUserId === actor.id) {
+      throw new BadRequestException('Cannot impersonate your own account');
+    }
+
+    const target = await this.prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: AUTH_USER_SELECT,
+    });
+    if (!target) {
+      throw new NotFoundException('User not found');
+    }
+    if (!target.isActive) {
+      throw new BadRequestException('Cannot sign in as a disabled user');
+    }
+    if (
+      target.role.name === 'super-admin' &&
+      actor.role.name !== 'super-admin'
+    ) {
+      throw new ForbiddenException('Cannot impersonate a super-admin account');
+    }
+
+    assertAnyBranchAccess(
+      actor,
+      target.branches.map((ub) => ub.branch.id),
+    );
+
+    const accessToken = await this.jwtService.signAsync(
+      {
+        sub: target.id,
+        email: target.email,
+        impersonatedBy: actor.id,
+      },
+      { expiresIn: '2h' },
+    );
+
+    return {
+      accessToken,
+      user: {
+        id: target.id,
+        email: target.email,
+        name: target.name,
+        phone: target.phone,
+        avatarUrl: target.avatarUrl,
+        isActive: target.isActive,
+        role: {
+          id: target.role.id,
+          name: target.role.name,
+          label: target.role.label,
+        },
+        permissions: mapPermissions(target.role.permissions),
+        branches: mapUserBranches(target.branches),
+        impersonatedBy: {
+          id: actor.id,
+          email: actor.email,
+          name: actor.name,
+        },
+      },
+    };
+  }
+
+  /** Ends an active impersonation session and re-issues a fresh JWT for the original admin. */
+  async exitImpersonation(actor: AuthenticatedUser) {
+    if (!actor.impersonatedBy) {
+      throw new BadRequestException('No active impersonation session');
+    }
+
+    const originalAdmin = await this.prisma.user.findUnique({
+      where: { id: actor.impersonatedBy.id },
+      select: AUTH_USER_SELECT,
+    });
+    if (!originalAdmin || !originalAdmin.isActive) {
+      throw new UnauthorizedException('Original admin account is unavailable');
+    }
+
+    const accessToken = await this.jwtService.signAsync({
+      sub: originalAdmin.id,
+      email: originalAdmin.email,
+    });
+
+    return {
+      accessToken,
+      user: {
+        id: originalAdmin.id,
+        email: originalAdmin.email,
+        name: originalAdmin.name,
+        phone: originalAdmin.phone,
+        avatarUrl: originalAdmin.avatarUrl,
+        isActive: originalAdmin.isActive,
+        role: {
+          id: originalAdmin.role.id,
+          name: originalAdmin.role.name,
+          label: originalAdmin.role.label,
+        },
+        permissions: mapPermissions(originalAdmin.role.permissions),
+        branches: mapUserBranches(originalAdmin.branches),
+        impersonatedBy: null,
+      },
+    };
   }
 }

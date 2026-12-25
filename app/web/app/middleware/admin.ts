@@ -16,6 +16,7 @@ export default defineNuxtRouteMiddleware(async () => {
 
   if (
     user.value.role?.name !== 'super-admin' &&
+    !hasPermission('branch:read') &&
     !hasPermission('user:read') &&
     !hasPermission('role:read')
   ) {

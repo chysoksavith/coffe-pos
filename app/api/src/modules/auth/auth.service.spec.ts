@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   UnauthorizedException,
@@ -155,5 +156,80 @@ describe('AuthService', () => {
       { expiresIn: '1d' },
     );
     expect(result.user.permissions).toEqual(['user:manage']);
+  });
+
+  it('issues a 2h signed impersonation token with impersonatedBy claim', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'u-cashier',
+      email: 'cashier@coffepos.local',
+      name: 'Cashier A',
+      phone: null,
+      avatarUrl: null,
+      isActive: true,
+      role: {
+        id: 'r-cashier',
+        name: 'cashier',
+        label: 'Cashier',
+        permissions: [{ permission: { key: 'branch:read' } }],
+      },
+      branches: [
+        {
+          isDefault: true,
+          branch: { id: 'b1', code: 'HQ-01', name: 'Main', isActive: true },
+        },
+      ],
+    });
+
+    const actor = {
+      id: 'u-super',
+      email: 'superadmin@superadmin.com',
+      name: 'Super Admin',
+      phone: null,
+      avatarUrl: null,
+      isActive: true,
+      role: { id: 'r-super', name: 'super-admin', label: 'Super Admin' },
+      permissions: [],
+      branches: [],
+      impersonatedBy: null,
+    };
+
+    const result = await service.impersonateUser('u-cashier', actor);
+
+    expect(jwtService.signAsync).toHaveBeenCalledWith(
+      {
+        sub: 'u-cashier',
+        email: 'cashier@coffepos.local',
+        impersonatedBy: 'u-super',
+      },
+      { expiresIn: '2h' },
+    );
+    expect(result.user.impersonatedBy).toEqual({
+      id: 'u-super',
+      email: 'superadmin@superadmin.com',
+      name: 'Super Admin',
+    });
+  });
+
+  it('blocks nested impersonation', async () => {
+    const impersonatedActor = {
+      id: 'u-cashier',
+      email: 'cashier@coffepos.local',
+      name: 'Cashier A',
+      phone: null,
+      avatarUrl: null,
+      isActive: true,
+      role: { id: 'r-cashier', name: 'cashier', label: 'Cashier' },
+      permissions: ['user:manage'],
+      branches: [],
+      impersonatedBy: {
+        id: 'u-super',
+        email: 'superadmin@superadmin.com',
+        name: 'Super Admin',
+      },
+    };
+
+    await expect(
+      service.impersonateUser('u-other', impersonatedActor),
+    ).rejects.toThrow(BadRequestException);
   });
 });

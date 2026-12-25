@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -126,5 +127,16 @@ export class UsersController {
   ) {
     const user = await this.usersService.assignUserBranches(id, dto, actor);
     return sendSuccess(user, 'User branches updated');
+  }
+
+  /** Deletes a staff user account. */
+  @Delete(':id')
+  @RequirePermissions('user:manage')
+  async remove(
+    @Param('id') id: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    const result = await this.usersService.deleteUser(id, actor);
+    return sendSuccess(result, 'User deleted');
   }
 }

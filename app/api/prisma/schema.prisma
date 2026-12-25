@@ -33,6 +33,8 @@ model Branch {
   name            String
   address         String?
   phone           String?
+  lat             Float?
+  lng             Float?
   timezone        String   @default("Asia/Phnom_Penh")
   currency        String   @default("USD")
   exchangeRateKhr Int      @default(4100)

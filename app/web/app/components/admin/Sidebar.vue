@@ -231,7 +231,7 @@ watch(
           class="flex items-center rounded-xl text-sm transition-colors duration-150 w-full"
           :class="[
             collapsed ? 'justify-center h-10 px-0' : 'gap-3 px-3 py-2.5',
-            activePath === item.to
+            isPathActive(item.to)
               ? 'bg-primary text-primary-content font-medium shadow-xs'
               : 'text-base-content/75 hover:bg-base-200 hover:text-base-content',
           ]"
@@ -245,7 +245,7 @@ watch(
           <span
             v-if="!collapsed && item.badge !== undefined"
             class="badge badge-xs"
-            :class="activePath === item.to ? 'badge-ghost' : 'badge-neutral'"
+            :class="isPathActive(item.to) ? 'badge-ghost' : 'badge-neutral'"
           >
             {{ item.badge }}
           </span>

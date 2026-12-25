@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Param,
   Patch,
   Post,
   UseGuards,
@@ -13,7 +14,9 @@ import {
   RATE_LIMITS,
   RateLimit,
 } from '../../common/decorators/rate-limit.decorator.js';
+import { RequirePermissions } from '../../common/decorators/require-permissions.decorator.js';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
+import { PermissionsGuard } from '../../common/guards/permissions.guard.js';
 import type { AuthenticatedUser } from '../../common/types/auth.types.js';
 import { sendSuccess } from '../../common/utils/api-response.js';
 import { AuthService } from './auth.service.js';
@@ -60,5 +63,27 @@ export class AuthController {
   ) {
     const result = await this.authService.changePassword(user.id, dto);
     return sendSuccess(result, 'Password updated successfully');
+  }
+
+  /** Ends an active impersonation session and restores the original admin session. */
+  @Post('impersonate/exit')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async exitImpersonation(@CurrentUser() user: AuthenticatedUser) {
+    const result = await this.authService.exitImpersonation(user);
+    return sendSuccess(result, 'Returned to admin account');
+  }
+
+  /** Signs in as a target user for troubleshooting without knowing their password. */
+  @Post('impersonate/:userId')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermissions('user:manage')
+  @HttpCode(HttpStatus.OK)
+  async impersonate(
+    @Param('userId') userId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    const result = await this.authService.impersonateUser(userId, actor);
+    return sendSuccess(result, 'Signed in as target user');
   }
 }
