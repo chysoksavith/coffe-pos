@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Ponytail Pre-Commit Hook for Coffe POS
+# Runs fast automated gates (vault validation) and prints targeted reminders
+# for staged app/api/ and app/web/ files. Bypass with: git commit --no-verify
+
+STAGED=$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null)
+if [ -z "$STAGED" ]; then
+  exit 0
+fi
+
+API_FILES=$(echo "$STAGED" | grep -E "^app/api/src/.*\.ts$" || true)
+PRISMA_FILES=$(echo "$STAGED" | grep -E "^app/api/prisma/schema\.prisma$" || true)
+WEB_FILES=$(echo "$STAGED" | grep -E "^app/web/app/.*\.(vue|ts|css)$" || true)
+VAULT_FILES=$(echo "$STAGED" | grep -E "^vault/.*\.md$" || true)
+
+if [ -z "$API_FILES" ] && [ -z "$PRISMA_FILES" ] && [ -z "$WEB_FILES" ] && [ -z "$VAULT_FILES" ]; then
+  exit 0
+fi
+
+echo ""
+echo "COFFE POS PRE-COMMIT CHECK"
+
+if [ -n "$API_FILES" ]; then
+  echo "API files staged:"
+  echo "$API_FILES" | sed 's/^/  /'
+  echo "  - Relative TS imports in app/api/src/ end in .js (nodenext)?"
+  echo "  - Branch-scoped queries/mutations enforce branchId isolation?"
+fi
+
+if [ -n "$WEB_FILES" ]; then
+  echo "Web files staged:"
+  echo "$WEB_FILES" | sed 's/^/  /'
+  echo "  - Light mode preserved and all UI text translated via useI18n()?"
+fi
+
+if [ -n "$PRISMA_FILES" ]; then
+  echo "Prisma schema staged — remember to sync vault/20-POS-Domain-Model.md if models changed."
+fi
+
+if [ -n "$VAULT_FILES" ] || [ -n "$PRISMA_FILES" ]; then
+  echo "Running vault validator..."
+  python3 scripts/validate_vault.py || exit 1
+fi

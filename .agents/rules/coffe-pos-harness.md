@@ -1,0 +1,14 @@
+---
+trigger: always_on
+---
+
+# Coffe POS Workspace Rules
+
+- **Second Brain First:** Check `vault/00-Index.md` before broad file searches. Update `vault/40-Decisions-Log.md` when making architectural or schema changes.
+- **Token Economy:** Search with `rg -n` first; read only needed line ranges.
+- **ESM Imports in API:** Relative TS imports in `app/api/src/` must use `.js` extensions (`nodenext`).
+- **Multi-Branch Isolation:** Every branch-scoped query and mutation MUST enforce `branchId` access checks against the authenticated user's assigned branch(es); never trust an unverified client `branchId`.
+- **POS Money & Transactions:** Never use JS floating-point math for money; store integer minor units (cents / KHR) or `Decimal` and wrap order checkout, payment, void, refund, and stock deduction in `prisma.$transaction(...)`.
+- **Light Mode UI:** Keep `app/web/` in light mode (`data-theme="light"`).
+- **Bilingual UI (EN / Khmer):** All visible UI labels in `app/web/` must use `useI18n()` (`t(...)`) with keys in both `app/web/app/locales/en.ts` and `app/web/app/locales/km.ts` (`Kantumruy Pro` font for Khmer). Reuse existing translation keys when the same label already exists instead of duplicating keys.
+- **Clean Function Comments:** Add a brief, one-line comment on functions/methods explaining their purpose; keep comments clean and avoid over-detailing obvious code.
