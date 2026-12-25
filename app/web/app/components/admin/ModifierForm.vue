@@ -2,6 +2,7 @@
 import { dollarsToCents, type ModifierGroupItem } from '~/types/menu';
 
 interface EditableOption {
+  id?: string;
   nameEn: string;
   nameKm: string;
   priceDeltaUsd: string;
@@ -24,6 +25,7 @@ const emit = defineEmits<{
       sortOrder: number;
       isActive: boolean;
       options: {
+        id?: string;
         nameEn: string;
         nameKm: string | null;
         priceDeltaCents: number;
@@ -62,6 +64,7 @@ watch(
     form.sortOrder = String(group.sortOrder);
     form.isActive = group.isActive;
     options.value = group.options.map((opt) => ({
+      id: opt.id,
       nameEn: opt.nameEn,
       nameKm: opt.nameKm ?? '',
       priceDeltaUsd: (opt.priceDeltaCents / 100).toFixed(2),
@@ -103,6 +106,7 @@ function handleSubmit() {
   const validOptions = options.value
     .filter((opt) => opt.nameEn.trim().length > 0)
     .map((opt, idx) => ({
+      ...(opt.id ? { id: opt.id } : {}),
       nameEn: opt.nameEn.trim(),
       nameKm: opt.nameKm.trim() || null,
       priceDeltaCents: dollarsToCents(opt.priceDeltaUsd),

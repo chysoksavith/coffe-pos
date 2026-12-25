@@ -2,6 +2,7 @@
 definePageMeta({
   layout: 'admin',
   middleware: 'admin',
+  permission: 'menu:manage',
 });
 
 const api = useApi();
@@ -18,8 +19,7 @@ async function handleCreate(payload: Record<string, unknown>) {
     toast.success(t('menu.modifierCreated'));
     await navigateTo('/admin/modifiers');
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to create modifier group');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     submitting.value = false;
   }

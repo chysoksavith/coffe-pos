@@ -4,14 +4,16 @@ import type { ApiResponse, RoleItem } from '~/types/auth';
 definePageMeta({
   layout: 'admin',
   middleware: 'admin',
+  permission: 'role:read',
 });
 
 const api = useApi();
 const toast = useToast();
-const { hasPermission } = useAuth();
+const { user, hasPermission } = useAuth();
 const { t } = useI18n();
 
 const canManageRoles = computed(() => hasPermission('role:manage'));
+const isSuperAdmin = computed(() => user.value?.role?.name === 'super-admin');
 const loading = ref(true);
 const deleting = ref(false);
 const roleToDelete = ref<RoleItem | null>(null);
@@ -23,6 +25,8 @@ async function loadRoles() {
   try {
     const res = await api<ApiResponse<RoleItem[]>>('/roles');
     roles.value = res.data;
+  } catch (err: unknown) {
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     loading.value = false;
   }
@@ -43,8 +47,7 @@ async function confirmDeleteRole() {
     roleToDelete.value = null;
     await loadRoles();
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to delete role');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     deleting.value = false;
   }
@@ -137,6 +140,7 @@ onMounted(() => {
 
           <div v-if="canManageRoles" class="flex items-center gap-1">
             <UiButton
+              v-if="role.name !== 'super-admin' || isSuperAdmin"
               :to="`/admin/roles/${role.id}`"
               variant="ghost"
               size="xs"

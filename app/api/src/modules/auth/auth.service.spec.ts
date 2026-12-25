@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import type { JwtService } from '@nestjs/jwt';
 import argon2 from 'argon2';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { AuthService } from './auth.service.js';
 
@@ -23,8 +23,10 @@ describe('AuthService', () => {
   };
   let jwtService: { signAsync: ReturnType<typeof vi.fn> };
   let service: AuthService;
+  const prevAllowRegister = process.env.ALLOW_PUBLIC_REGISTER;
 
   beforeEach(() => {
+    process.env.ALLOW_PUBLIC_REGISTER = 'true';
     prisma = {
       user: {
         findUnique: vi.fn(),
@@ -42,6 +44,26 @@ describe('AuthService', () => {
     );
   });
 
+  afterEach(() => {
+    if (prevAllowRegister === undefined) {
+      delete process.env.ALLOW_PUBLIC_REGISTER;
+    } else {
+      process.env.ALLOW_PUBLIC_REGISTER = prevAllowRegister;
+    }
+  });
+
+  it('blocks public registration when ALLOW_PUBLIC_REGISTER is not true', async () => {
+    delete process.env.ALLOW_PUBLIC_REGISTER;
+
+    await expect(
+      service.register({
+        name: 'Alice',
+        email: 'alice@coffepos.local',
+        password: 'Password123!',
+      }),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
   it('rejects duplicate emails on register', async () => {
     prisma.user.findUnique.mockResolvedValue({ id: 'u1' });
 
@@ -54,7 +76,7 @@ describe('AuthService', () => {
     ).rejects.toThrow(ConflictException);
   });
 
-  it('registers a user with the default role and returns accessToken', async () => {
+  it('registers a user with the default role and embeds tokenVersion in JWT', async () => {
     prisma.user.findUnique.mockResolvedValue(null);
     prisma.role.findFirst.mockResolvedValue({ id: 'role-cashier' });
     prisma.user.create.mockResolvedValue({
@@ -64,12 +86,14 @@ describe('AuthService', () => {
       phone: '012345678',
       avatarUrl: null,
       isActive: true,
+      tokenVersion: 0,
       role: {
         id: 'role-cashier',
         name: 'cashier',
         label: 'Cashier',
-        permissions: [{ permission: { key: 'order:create' } }],
+        permissions: [{ permission: { key: 'menu:read' } }],
       },
+      branches: [],
     });
 
     const result = await service.register({
@@ -81,7 +105,12 @@ describe('AuthService', () => {
 
     expect(result.accessToken).toBe('signed-jwt');
     expect(result.user.email).toBe('cashier@coffepos.local');
-    expect(result.user.permissions).toEqual(['order:create']);
+    expect(result.user.permissions).toEqual(['menu:read']);
+    expect(jwtService.signAsync).toHaveBeenCalledWith({
+      sub: 'u2',
+      email: 'cashier@coffepos.local',
+      tv: 0,
+    });
   });
 
   it('rejects login when password is invalid', async () => {
@@ -93,8 +122,10 @@ describe('AuthService', () => {
       phone: null,
       avatarUrl: null,
       isActive: true,
+      tokenVersion: 0,
       passwordHash: hash,
       role: { id: 'r1', name: 'admin', label: 'Admin', permissions: [] },
+      branches: [],
     });
 
     await expect(
@@ -114,8 +145,10 @@ describe('AuthService', () => {
       phone: null,
       avatarUrl: null,
       isActive: false,
+      tokenVersion: 0,
       passwordHash: hash,
       role: { id: 'r1', name: 'cashier', label: 'Cashier', permissions: [] },
+      branches: [],
     });
 
     await expect(
@@ -126,7 +159,7 @@ describe('AuthService', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
-  it('uses 1d token expiry when rememberMe is false', async () => {
+  it('uses 1d token expiry and embeds tv when rememberMe is false', async () => {
     const hash = await argon2.hash('CorrectPass123!');
     prisma.user.findUnique.mockResolvedValue({
       id: 'u1',
@@ -135,6 +168,7 @@ describe('AuthService', () => {
       phone: null,
       avatarUrl: null,
       isActive: true,
+      tokenVersion: 3,
       passwordHash: hash,
       role: {
         id: 'r1',
@@ -142,6 +176,7 @@ describe('AuthService', () => {
         label: 'Admin',
         permissions: [{ permission: { key: 'user:manage' } }],
       },
+      branches: [],
     });
     prisma.user.update.mockResolvedValue({});
 
@@ -152,33 +187,77 @@ describe('AuthService', () => {
     });
 
     expect(jwtService.signAsync).toHaveBeenCalledWith(
-      { sub: 'u1', email: 'admin@coffepos.local' },
+      { sub: 'u1', email: 'admin@coffepos.local', tv: 3 },
       { expiresIn: '1d' },
     );
     expect(result.user.permissions).toEqual(['user:manage']);
   });
 
-  it('issues a 2h signed impersonation token with impersonatedBy claim', async () => {
+  it('increments tokenVersion on changePassword and logout', async () => {
+    const hash = await argon2.hash('OldPass123!');
     prisma.user.findUnique.mockResolvedValue({
+      id: 'u1',
+      passwordHash: hash,
+    });
+    prisma.user.update.mockResolvedValue({});
+
+    await service.changePassword('u1', {
+      currentPassword: 'OldPass123!',
+      newPassword: 'NewPassword123!',
+    });
+
+    expect(prisma.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'u1' },
+        data: expect.objectContaining({
+          tokenVersion: { increment: 1 },
+        }),
+      }),
+    );
+
+    await service.logout({
       id: 'u-cashier',
-      email: 'cashier@coffepos.local',
-      name: 'Cashier A',
+      email: 'c@local',
+      name: 'Cashier',
       phone: null,
       avatarUrl: null,
       isActive: true,
-      role: {
-        id: 'r-cashier',
-        name: 'cashier',
-        label: 'Cashier',
-        permissions: [{ permission: { key: 'branch:read' } }],
-      },
-      branches: [
-        {
-          isDefault: true,
-          branch: { id: 'b1', code: 'HQ-01', name: 'Main', isActive: true },
-        },
-      ],
+      role: { id: 'r', name: 'cashier', label: 'Cashier' },
+      permissions: [],
+      branches: [],
+      impersonatedBy: { id: 'u-admin', email: 'a@local', name: 'Admin' },
     });
+
+    expect(prisma.user.update).toHaveBeenLastCalledWith({
+      where: { id: 'u-admin' },
+      data: { tokenVersion: { increment: 1 } },
+    });
+  });
+
+  it('allows super-admin to impersonate any active user with impersonatorTv', async () => {
+    prisma.user.findUnique
+      .mockResolvedValueOnce({
+        id: 'u-cashier',
+        email: 'cashier@coffepos.local',
+        name: 'Cashier A',
+        phone: null,
+        avatarUrl: null,
+        isActive: true,
+        tokenVersion: 1,
+        role: {
+          id: 'r-cashier',
+          name: 'cashier',
+          label: 'Cashier',
+          permissions: [{ permission: { key: 'branch:read' } }],
+        },
+        branches: [
+          {
+            isDefault: true,
+            branch: { id: 'b1', code: 'HQ-01', name: 'Main', isActive: true },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ tokenVersion: 4 });
 
     const actor = {
       id: 'u-super',
@@ -199,7 +278,9 @@ describe('AuthService', () => {
       {
         sub: 'u-cashier',
         email: 'cashier@coffepos.local',
+        tv: 1,
         impersonatedBy: 'u-super',
+        impersonatorTv: 4,
       },
       { expiresIn: '2h' },
     );
@@ -208,6 +289,54 @@ describe('AuthService', () => {
       email: 'superadmin@superadmin.com',
       name: 'Super Admin',
     });
+  });
+
+  it('blocks non-super-admin from impersonating a user with higher permissions', async () => {
+    prisma.user.findUnique
+      .mockResolvedValueOnce({
+        id: 'u-admin',
+        email: 'admin@coffepos.local',
+        name: 'Org Admin',
+        phone: null,
+        avatarUrl: null,
+        isActive: true,
+        tokenVersion: 0,
+        role: {
+          id: 'r-admin',
+          name: 'admin',
+          label: 'Admin',
+          permissions: [
+            { permission: { key: 'user:manage' } },
+            { permission: { key: 'role:manage' } },
+          ],
+        },
+        branches: [
+          {
+            isDefault: true,
+            branch: { id: 'b1', code: 'HQ-01', name: 'Main', isActive: true },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ tokenVersion: 0 });
+
+    const branchMgr = {
+      id: 'u-mgr',
+      email: 'mgr@coffepos.local',
+      name: 'Branch Mgr',
+      phone: null,
+      avatarUrl: null,
+      isActive: true,
+      role: { id: 'r-mgr', name: 'branch-manager', label: 'Branch Manager' },
+      permissions: ['user:manage', 'branch:read'],
+      branches: [
+        { id: 'b1', code: 'HQ-01', name: 'Main', isDefault: true, isActive: true },
+      ],
+      impersonatedBy: null,
+    };
+
+    await expect(
+      service.impersonateUser('u-admin', branchMgr),
+    ).rejects.toThrow(ForbiddenException);
   });
 
   it('blocks nested impersonation', async () => {
@@ -231,5 +360,50 @@ describe('AuthService', () => {
     await expect(
       service.impersonateUser('u-other', impersonatedActor),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  it('issues a bounded 8h token on exitImpersonation and checks admin privileges', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'u-super',
+      email: 'superadmin@superadmin.com',
+      name: 'Super Admin',
+      phone: null,
+      avatarUrl: null,
+      isActive: true,
+      tokenVersion: 2,
+      role: {
+        id: 'r-super',
+        name: 'super-admin',
+        label: 'Super Admin',
+        permissions: [],
+      },
+      branches: [],
+    });
+
+    await service.exitImpersonation({
+      id: 'u-cashier',
+      email: 'cashier@local',
+      name: 'Cashier',
+      phone: null,
+      avatarUrl: null,
+      isActive: true,
+      role: { id: 'r-c', name: 'cashier', label: 'Cashier' },
+      permissions: [],
+      branches: [],
+      impersonatedBy: {
+        id: 'u-super',
+        email: 'superadmin@superadmin.com',
+        name: 'Super Admin',
+      },
+    });
+
+    expect(jwtService.signAsync).toHaveBeenCalledWith(
+      {
+        sub: 'u-super',
+        email: 'superadmin@superadmin.com',
+        tv: 2,
+      },
+      { expiresIn: '8h' },
+    );
   });
 });

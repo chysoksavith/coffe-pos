@@ -5,6 +5,7 @@ import type { CategoryItem, ModifierGroupItem } from '~/types/menu';
 definePageMeta({
   layout: 'admin',
   middleware: 'admin',
+  permission: 'menu:manage',
 });
 
 const api = useApi();
@@ -26,6 +27,8 @@ async function loadReferenceData() {
     ]);
     categories.value = catRes.data;
     modifierGroups.value = modRes.data;
+  } catch (err: unknown) {
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     loading.value = false;
   }
@@ -39,8 +42,7 @@ async function handleCreate(payload: Record<string, unknown>) {
     toast.success(t('menu.productCreated'));
     await navigateTo('/admin/products');
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to create product');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     submitting.value = false;
   }

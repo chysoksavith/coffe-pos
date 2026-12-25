@@ -5,11 +5,12 @@ import type { ActiveBranchOption, ApiResponse, RoleItem } from '~/types/auth';
 definePageMeta({
   layout: 'admin',
   middleware: 'admin',
+  permission: 'user:manage',
 });
 
 const api = useApi();
 const toast = useToast();
-const { hasPermission } = useAuth();
+const { hasPermission, canManageAllBranches } = useAuth();
 const { t } = useI18n();
 
 const loading = ref(true);
@@ -29,10 +30,16 @@ async function loadOptions() {
             message: '',
             data: [] as RoleItem[],
           }),
-      api<ApiResponse<ActiveBranchOption[]>>('/branches/my'),
+      canManageAllBranches.value
+        ? api<ApiResponse<ActiveBranchOption[]>>('/branches', {
+            query: { page: 1, limit: 100 },
+          })
+        : api<ApiResponse<ActiveBranchOption[]>>('/branches/my'),
     ]);
     roles.value = rolesRes.data;
     branches.value = branchesRes.data;
+  } catch (err: unknown) {
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     loading.value = false;
   }
@@ -62,8 +69,7 @@ async function handleCreate(payload: UserFormPayload) {
     toast.success(t('admin.userCreated'));
     await navigateTo('/admin/users');
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to create staff');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     saving.value = false;
   }

@@ -8,6 +8,7 @@ import {
 } from '~/types/menu';
 
 interface EditableVariant {
+  id?: string;
   nameEn: string;
   nameKm: string;
   priceDeltaUsd: string;
@@ -33,6 +34,7 @@ const emit = defineEmits<{
       categoryId: string;
       isActive: boolean;
       variants: {
+        id?: string;
         nameEn: string;
         nameKm: string | null;
         priceDeltaCents: number;
@@ -86,6 +88,7 @@ watch(
     form.categoryId = product.categoryId;
     form.isActive = product.isActive;
     variants.value = product.variants.map((v) => ({
+      id: v.id,
       nameEn: v.nameEn,
       nameKm: v.nameKm ?? '',
       priceDeltaUsd: (v.priceDeltaCents / 100).toFixed(2),
@@ -144,6 +147,7 @@ function handleSubmit() {
   const normalizedVariants = variants.value
     .filter((v) => v.nameEn.trim().length > 0)
     .map((v, idx) => ({
+      ...(v.id ? { id: v.id } : {}),
       nameEn: v.nameEn.trim(),
       nameKm: v.nameKm.trim() || null,
       priceDeltaCents: dollarsToCents(v.priceDeltaUsd),

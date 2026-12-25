@@ -31,6 +31,8 @@ export default defineNuxtConfig({
     public: {
       apiBase: process.env.NUXT_PUBLIC_API_BASE || 'http://localhost:3001/api/v1',
       queryDebug: process.env.NUXT_PUBLIC_QUERY_DEBUG === 'true',
+      allowPublicRegister:
+        process.env.NUXT_PUBLIC_ALLOW_PUBLIC_REGISTER === 'true',
     },
   },
 });

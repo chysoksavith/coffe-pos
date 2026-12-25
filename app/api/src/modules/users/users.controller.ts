@@ -11,6 +11,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
+import {
+  RATE_LIMITS,
+  RateLimit,
+} from '../../common/decorators/rate-limit.decorator.js';
 import { RequirePermissions } from '../../common/decorators/require-permissions.decorator.js';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from '../../common/guards/permissions.guard.js';
@@ -105,9 +109,10 @@ export class UsersController {
     return sendSuccess(user, 'User status updated');
   }
 
-  /** Resets the specified user's password. */
+  /** Resets the specified user's password and revokes their active sessions. */
   @Patch(':id/password')
   @RequirePermissions('user:manage')
+  @RateLimit(RATE_LIMITS.STRICT)
   async resetPassword(
     @Param('id') id: string,
     @Body() dto: ResetUserPasswordDto,

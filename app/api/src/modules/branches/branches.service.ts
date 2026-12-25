@@ -223,27 +223,29 @@ export class BranchesService {
     });
   }
 
-  /** Deletes a branch that has no assigned staff members. */
+  /** Atomically deletes a branch that has no assigned staff members. */
   async deleteBranch(id: string, actor: AuthenticatedUser) {
     assertBranchAccess(actor, id);
 
-    const branch = await this.prisma.branch.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        _count: { select: { users: true } },
-      },
-    });
-    if (!branch) {
-      throw new NotFoundException('Branch not found');
-    }
-    if (branch._count.users > 0) {
-      throw new ConflictException(
-        'Cannot delete a branch with assigned staff; deactivate it instead',
-      );
-    }
+    return this.prisma.$transaction(async (tx) => {
+      const branch = await tx.branch.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          _count: { select: { users: true } },
+        },
+      });
+      if (!branch) {
+        throw new NotFoundException('Branch not found');
+      }
+      if (branch._count.users > 0) {
+        throw new ConflictException(
+          'Cannot delete a branch with assigned staff; deactivate it instead',
+        );
+      }
 
-    await this.prisma.branch.delete({ where: { id } });
-    return { id };
+      await tx.branch.delete({ where: { id } });
+      return { id };
+    });
   }
 }

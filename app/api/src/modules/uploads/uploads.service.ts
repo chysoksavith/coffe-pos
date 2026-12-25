@@ -10,7 +10,9 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/png',
   'image/webp',
 ]);
+const ALLOWED_SHARP_FORMATS = new Set(['jpeg', 'png', 'webp']);
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const MAX_INPUT_PIXELS = 25_000_000;
 
 export interface UploadedImageFile {
   buffer: Buffer;
@@ -21,7 +23,9 @@ export interface UploadedImageFile {
 
 @Injectable()
 export class UploadsService {
-  /** Validates, resizes to 800x800 WebP via sharp, and stores a product image locally or on R2/S3. */
+  private s3Client: S3Client | null = null;
+
+  /** Validates image bytes, resizes to 800x800 WebP via sharp, and stores locally or on R2/S3. */
   async uploadProductImage(file: UploadedImageFile | undefined) {
     if (!file) {
       throw new BadRequestException('Image file is required');
@@ -35,30 +39,37 @@ export class UploadsService {
       throw new BadRequestException('Image must be 5MB or smaller');
     }
 
-    const optimizedBuffer = await sharp(file.buffer)
-      .rotate()
-      .resize(800, 800, { fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 82 })
-      .toBuffer();
+    let optimizedBuffer: Buffer;
+    try {
+      const metadata = await sharp(file.buffer, {
+        limitInputPixels: MAX_INPUT_PIXELS,
+      }).metadata();
+
+      if (!metadata.format || !ALLOWED_SHARP_FORMATS.has(metadata.format)) {
+        throw new BadRequestException(
+          'Only valid JPEG, PNG, and WebP image files are supported',
+        );
+      }
+
+      optimizedBuffer = await sharp(file.buffer, {
+        limitInputPixels: MAX_INPUT_PIXELS,
+      })
+        .rotate()
+        .resize(800, 800, { fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 82 })
+        .toBuffer();
+    } catch (error) {
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
+      throw new BadRequestException('Invalid or corrupted image file');
+    }
 
     const filename = `${randomUUID()}.webp`;
     const key = `products/${filename}`;
 
-    if (
-      process.env.R2_BUCKET &&
-      process.env.R2_ENDPOINT &&
-      process.env.R2_ACCESS_KEY_ID &&
-      process.env.R2_SECRET_ACCESS_KEY
-    ) {
-      const client = new S3Client({
-        region: process.env.R2_REGION ?? 'auto',
-        endpoint: process.env.R2_ENDPOINT,
-        credentials: {
-          accessKeyId: process.env.R2_ACCESS_KEY_ID,
-          secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
-        },
-      });
-
+    const client = this.getS3Client();
+    if (client && process.env.R2_BUCKET && process.env.R2_ENDPOINT) {
       await client.send(
         new PutObjectCommand({
           Bucket: process.env.R2_BUCKET,
@@ -83,5 +94,30 @@ export class UploadsService {
     await writeFile(path.join(targetDir, filename), optimizedBuffer);
 
     return { url: `/uploads/${key}` };
+  }
+
+  /** Lazily initializes and caches a single S3/R2 client when object storage env vars are set. */
+  private getS3Client(): S3Client | null {
+    if (
+      !process.env.R2_BUCKET ||
+      !process.env.R2_ENDPOINT ||
+      !process.env.R2_ACCESS_KEY_ID ||
+      !process.env.R2_SECRET_ACCESS_KEY
+    ) {
+      return null;
+    }
+
+    if (!this.s3Client) {
+      this.s3Client = new S3Client({
+        region: process.env.R2_REGION ?? 'auto',
+        endpoint: process.env.R2_ENDPOINT,
+        credentials: {
+          accessKeyId: process.env.R2_ACCESS_KEY_ID,
+          secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
+        },
+      });
+    }
+
+    return this.s3Client;
   }
 }

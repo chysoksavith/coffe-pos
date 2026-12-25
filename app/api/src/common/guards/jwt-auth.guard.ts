@@ -17,7 +17,9 @@ import {
 interface JwtPayload {
   sub: string;
   email: string;
+  tv?: number;
   impersonatedBy?: string;
+  impersonatorTv?: number;
 }
 
 @Injectable()
@@ -27,7 +29,7 @@ export class JwtAuthGuard implements CanActivate {
     private readonly prisma: PrismaService,
   ) {}
 
-  /** Verifies the Bearer JWT and attaches the active user with permissions to the request. */
+  /** Verifies the Bearer JWT, checks token revocation, and attaches the active user to the request. */
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const token = this.extractBearerToken(request.headers.authorization);
@@ -55,15 +57,51 @@ export class JwtAuthGuard implements CanActivate {
       throw new ForbiddenException('Account is disabled');
     }
 
+    if (
+      typeof payload.tv !== 'number' ||
+      payload.tv !== (user.tokenVersion ?? 0)
+    ) {
+      throw new UnauthorizedException('Session has been revoked');
+    }
+
     let impersonatedBy: { id: string; email: string; name: string } | null =
       null;
     if (payload.impersonatedBy) {
       const impersonator = await this.prisma.user.findUnique({
         where: { id: payload.impersonatedBy },
-        select: { id: true, email: true, name: true, isActive: true },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          isActive: true,
+          tokenVersion: true,
+          role: {
+            select: {
+              name: true,
+              permissions: {
+                select: { permission: { select: { key: true } } },
+              },
+            },
+          },
+        },
       });
-      if (!impersonator || !impersonator.isActive) {
-        throw new UnauthorizedException('Impersonation session is no longer valid');
+      const impersonatorPerms = impersonator
+        ? mapPermissions(impersonator.role.permissions)
+        : [];
+      const canStillImpersonate =
+        impersonator?.role.name === 'super-admin' ||
+        impersonatorPerms.includes('user:manage');
+
+      if (
+        !impersonator ||
+        !impersonator.isActive ||
+        !canStillImpersonate ||
+        typeof payload.impersonatorTv !== 'number' ||
+        payload.impersonatorTv !== (impersonator.tokenVersion ?? 0)
+      ) {
+        throw new UnauthorizedException(
+          'Impersonation session is no longer valid',
+        );
       }
       impersonatedBy = {
         id: impersonator.id,

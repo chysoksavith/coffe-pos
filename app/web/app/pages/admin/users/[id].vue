@@ -10,12 +10,13 @@ import type {
 definePageMeta({
   layout: 'admin',
   middleware: 'admin',
+  permission: 'user:manage',
 });
 
 const route = useRoute();
 const api = useApi();
 const toast = useToast();
-const { user: currentUser, hasPermission } = useAuth();
+const { user: currentUser, hasPermission, canManageAllBranches } = useAuth();
 const { t } = useI18n();
 
 const userId = computed(() => String(route.params.id ?? ''));
@@ -38,14 +39,17 @@ async function loadData() {
             message: '',
             data: [] as RoleItem[],
           }),
-      api<ApiResponse<ActiveBranchOption[]>>('/branches/my'),
+      canManageAllBranches.value
+        ? api<ApiResponse<ActiveBranchOption[]>>('/branches', {
+            query: { page: 1, limit: 100 },
+          })
+        : api<ApiResponse<ActiveBranchOption[]>>('/branches/my'),
     ]);
     targetUser.value = userRes.data;
     roles.value = rolesRes.data;
     branches.value = branchesRes.data;
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'User not found');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
     await navigateTo('/admin/users');
   } finally {
     loading.value = false;
@@ -110,8 +114,7 @@ async function handleUpdate(payload: UserFormPayload) {
     toast.success(t('admin.userUpdated'));
     await navigateTo('/admin/users');
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to update staff');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     saving.value = false;
   }

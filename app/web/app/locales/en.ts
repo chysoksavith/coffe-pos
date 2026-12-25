@@ -38,6 +38,9 @@ export const en = {
     actions: 'Actions',
     rateLimited: 'Too many requests, please try again later.',
     rateLimitedWithRetry: 'Too many requests. Please retry in {seconds}s.',
+    requestFailed: 'Request failed. Please try again.',
+    uploadFailed: 'Upload failed',
+    uploadNetworkError: 'Network error during upload',
   },
   home: {
     subtitle: 'Coffee Shop Point of Sale',
@@ -47,6 +50,7 @@ export const en = {
     connected: 'Connected',
     disconnected: 'Disconnected',
     checkHealth: 'Check Health',
+    apiUnreachable: 'Unable to reach API server',
   },
   auth: {
     signIn: 'Sign in',
@@ -82,6 +86,7 @@ export const en = {
     impersonatingBanner: 'Signed in as {name} ({role})',
     impersonatedSuccess: 'Signed in as {name}',
     returnedToAdmin: 'Returned to admin account',
+    returnToAdminFailed: 'Failed to return to admin',
   },
   admin: {
     console: 'POS Console',

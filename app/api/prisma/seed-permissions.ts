@@ -26,12 +26,17 @@ export const PERMISSIONS = [
   {
     key: 'menu:manage',
     group: 'menu',
-    description: 'Create, edit, or delete menu catalog items and branch menu overrides',
+    description: 'Create, edit, or delete global menu categories, products, and modifiers',
+  },
+  {
+    key: 'branch_menu:manage',
+    group: 'menu',
+    description: 'Update per-branch product availability, out-of-stock status, and price overrides',
   },
 ] as const;
 
 export const ROLE_PERMISSION_PRESETS: Record<string, readonly string[]> = {
-  'branch-manager': ['branch:read', 'user:read', 'menu:read', 'menu:manage'],
+  'branch-manager': ['branch:read', 'user:read', 'menu:read', 'branch_menu:manage'],
   cashier: ['branch:read', 'menu:read'],
   barista: ['branch:read', 'menu:read'],
 };
@@ -77,19 +82,33 @@ export async function seedPermissions(prisma: PrismaClient) {
   for (const [roleName, keys] of Object.entries(ROLE_PERMISSION_PRESETS)) {
     const role = await prisma.role.findUnique({
       where: { name: roleName },
-      select: { id: true },
+      select: { id: true, isSystem: true },
     });
     if (!role) continue;
 
-    await prisma.rolePermission.createMany({
-      data: keys
-        .map((key) => permissionsByKey.get(key))
-        .filter((id): id is string => Boolean(id))
-        .map((permissionId) => ({
-          roleId: role.id,
-          permissionId,
-        })),
-      skipDuplicates: true,
+    const targetIds = keys
+      .map((key) => permissionsByKey.get(key))
+      .filter((id): id is string => Boolean(id));
+
+    await prisma.$transaction(async (tx) => {
+      if (role.isSystem) {
+        await tx.rolePermission.deleteMany({
+          where: {
+            roleId: role.id,
+            permissionId: { notIn: targetIds },
+          },
+        });
+      }
+
+      if (targetIds.length > 0) {
+        await tx.rolePermission.createMany({
+          data: targetIds.map((permissionId) => ({
+            roleId: role.id,
+            permissionId,
+          })),
+          skipDuplicates: true,
+        });
+      }
     });
   }
 

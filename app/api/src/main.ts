@@ -3,7 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { NextFunction, Request, Response } from 'express';
 import path from 'node:path';
-import { AppModule, ObserveInstrument } from './app.module.js';
+import { AppModule, isObserveEnabled, ObserveInstrument } from './app.module.js';
 import {
   isQueryProfilerEnabled,
   queryProfilerMiddleware,
@@ -16,20 +16,35 @@ function securityHeaders(_req: Request, res: Response, next: NextFunction) {
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-DNS-Prefetch-Control', 'off');
   res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'none'; frame-ancestors 'none'",
+  );
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader(
+      'Strict-Transport-Security',
+      'max-age=31536000; includeSubDomains',
+    );
+  }
   next();
 }
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
-    instrument: ObserveInstrument,
-  });
+  const app = await NestFactory.create<NestExpressApplication>(
+    AppModule,
+    isObserveEnabled() ? { instrument: ObserveInstrument } : undefined,
+  );
   app.getHttpAdapter().getInstance().disable('x-powered-by');
+  if (process.env.TRUST_PROXY === 'true' || process.env.TRUST_PROXY === '1') {
+    app.set('trust proxy', 1);
+  }
   app.setGlobalPrefix('api/v1');
   app.use(securityHeaders);
   app.use(queryProfilerMiddleware);
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
+      forbidNonWhitelisted: true,
       transform: true,
     }),
   );

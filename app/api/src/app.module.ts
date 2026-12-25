@@ -19,6 +19,14 @@ import { PrismaModule } from './prisma/prisma.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
+/** Returns true when real Nest Observe credentials are configured in the environment. */
+export function isObserveEnabled(): boolean {
+  return Boolean(
+    process.env.OBSERVE_APP_KEY?.trim() &&
+      process.env.OBSERVE_APP_SECRET?.trim(),
+  );
+}
+
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -34,11 +42,15 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     RolesModule,
     UsersModule,
     HealthModule,
-    ObserveModule.forRoot({
-      appKey: process.env.OBSERVE_APP_KEY ?? 'YOUR_APP_KEY',
-      appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
-      serviceId: 'api',
-    }),
+    ...(isObserveEnabled()
+      ? [
+          ObserveModule.forRoot({
+            appKey: process.env.OBSERVE_APP_KEY!,
+            appSecret: process.env.OBSERVE_APP_SECRET!,
+            serviceId: 'api',
+          }),
+        ]
+      : []),
   ],
   controllers: [AppController],
   providers: [

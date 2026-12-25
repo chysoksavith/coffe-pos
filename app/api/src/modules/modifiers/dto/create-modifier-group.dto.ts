@@ -1,14 +1,18 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   IsArray,
   IsBoolean,
   IsInt,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
+
+const MAX_PRICE_CENTS = 100_000_000;
 
 export class ModifierOptionInputDto {
   @IsOptional()
@@ -27,6 +31,8 @@ export class ModifierOptionInputDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt()
+  @Min(-MAX_PRICE_CENTS)
+  @Max(MAX_PRICE_CENTS)
   priceDeltaCents?: number;
 
   @IsOptional()
@@ -78,6 +84,7 @@ export class CreateModifierGroupDto {
 
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(100)
   @ValidateNested({ each: true })
   @Type(() => ModifierOptionInputDto)
   options?: ModifierOptionInputDto[];

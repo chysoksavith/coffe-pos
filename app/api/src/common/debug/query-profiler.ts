@@ -21,16 +21,13 @@ export interface QueryProfileSummary {
 const queryStore = new AsyncLocalStorage<QueryProfileStore>();
 const logger = new Logger('QueryProfiler');
 
-/** Returns true when query profiling is enabled via env in non-production/non-test environments. */
+/** Returns true only when query profiling is explicitly enabled outside production/test. */
 export function isQueryProfilerEnabled(): boolean {
   if (process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'test') {
     return false;
   }
   const flag = process.env.ENABLE_QUERY_PROFILER?.trim().toLowerCase();
-  if (flag === 'false' || flag === '0' || flag === 'off') {
-    return false;
-  }
-  return true;
+  return flag === 'true' || flag === '1' || flag === 'on';
 }
 
 /** Records a Prisma SQL query into the active request's AsyncLocalStorage store. */

@@ -50,6 +50,7 @@ describe('BranchesService', () => {
       update: ReturnType<typeof vi.fn>;
       delete: ReturnType<typeof vi.fn>;
     };
+    $transaction: ReturnType<typeof vi.fn>;
   };
   let service: BranchesService;
 
@@ -63,8 +64,45 @@ describe('BranchesService', () => {
         update: vi.fn(),
         delete: vi.fn(),
       },
+      $transaction: vi.fn((cb: (tx: unknown) => unknown) => cb(prisma)),
     };
     service = new BranchesService(prisma as unknown as PrismaService);
+  });
+
+  it('returns all branches for super-admin without id filtering', async () => {
+    prisma.branch.findMany.mockResolvedValue([
+      { id: 'b1', code: 'HQ-01', name: 'Main' },
+      { id: 'b2', code: 'PP-02', name: 'BKK1' },
+    ]);
+    prisma.branch.count.mockResolvedValue(2);
+
+    const res = await service.listBranches(
+      { page: 1, limit: 20, skip: 0 },
+      SUPER_ADMIN,
+    );
+
+    expect(res.total).toBe(2);
+    expect(prisma.branch.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {},
+      }),
+    );
+  });
+
+  it('returns all active branches in listMyBranches for super-admin', async () => {
+    prisma.branch.findMany.mockResolvedValue([
+      { id: 'b1', code: 'HQ-01', name: 'Main', isActive: true },
+      { id: 'b2', code: 'PP-02', name: 'BKK1', isActive: true },
+    ]);
+
+    const res = await service.listMyBranches(SUPER_ADMIN);
+
+    expect(res).toHaveLength(2);
+    expect(prisma.branch.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { isActive: true },
+      }),
+    );
   });
 
   it('normalizes branch code to uppercase and rejects duplicates on create', async () => {

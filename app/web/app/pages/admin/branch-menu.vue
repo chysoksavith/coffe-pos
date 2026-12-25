@@ -11,16 +11,17 @@ import {
 definePageMeta({
   layout: 'admin',
   middleware: 'admin',
+  permission: 'menu:read',
 });
 
 const api = useApi();
 const toast = useToast();
 const config = useRuntimeConfig();
 const { hasPermission } = useAuth();
-const { activeBranch } = useActiveBranch();
+const { activeBranch, branches, loadBranches } = useActiveBranch();
 const { t } = useI18n();
 
-const canManage = computed(() => hasPermission('menu:manage'));
+const canManage = computed(() => hasPermission('branch_menu:manage'));
 
 const loading = ref(true);
 const savingIds = ref<Record<string, boolean>>({});
@@ -89,8 +90,7 @@ async function loadBranchMenu() {
     }
     priceDrafts.value = drafts;
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to load branch menu');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     loading.value = false;
   }
@@ -132,8 +132,7 @@ async function saveOverride(
         : '';
     toast.success(t('menu.overrideSaved'));
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to update branch product');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     savingIds.value[item.id] = false;
   }
@@ -152,7 +151,10 @@ function thumbUrl(imageUrl: string | null) {
   return resolveUploadUrl(imageUrl, String(config.public.apiBase));
 }
 
-onMounted(() => {
+onMounted(async () => {
+  if (branches.value.length === 0) {
+    await loadBranches();
+  }
   void loadBranchMenu();
 });
 </script>

@@ -5,6 +5,7 @@ import type { ApiResponse, PermissionGroup } from '~/types/auth';
 definePageMeta({
   layout: 'admin',
   middleware: 'admin',
+  permission: 'role:manage',
 });
 
 const api = useApi();
@@ -21,6 +22,8 @@ async function loadPermissions() {
   try {
     const res = await api<ApiResponse<PermissionGroup[]>>('/permissions');
     permissionGroups.value = res.data;
+  } catch (err: unknown) {
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     loading.value = false;
   }
@@ -37,8 +40,7 @@ async function handleCreate(payload: RoleFormPayload) {
     toast.success(t('admin.roleCreated'));
     await navigateTo('/admin/roles');
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to create role');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     saving.value = false;
   }

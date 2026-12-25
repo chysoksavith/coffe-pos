@@ -5,6 +5,7 @@ import type { ApiResponse, BranchItem } from '~/types/auth';
 definePageMeta({
   layout: 'admin',
   middleware: 'admin',
+  permission: 'branch:manage',
 });
 
 const route = useRoute();
@@ -25,8 +26,7 @@ async function loadBranch() {
     const res = await api<ApiResponse<BranchItem>>(`/branches/${branchId.value}`);
     branch.value = res.data;
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Branch not found');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
     await navigateTo('/admin/branches');
   } finally {
     loading.value = false;
@@ -45,8 +45,7 @@ async function handleUpdate(payload: BranchFormPayload) {
     await refreshActiveBranches();
     await navigateTo('/admin/branches');
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to update branch');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     saving.value = false;
   }

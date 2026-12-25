@@ -15,6 +15,7 @@ model User {
   phone        String?
   isActive     Boolean   @default(true)
   avatarUrl    String?
+  tokenVersion Int       @default(0)
   lastLoginAt  DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
@@ -25,6 +26,7 @@ model User {
   branches UserBranch[]
 
   @@index([roleId])
+  @@index([createdAt])
 }
 
 model Branch {
@@ -96,6 +98,7 @@ model RolePermission {
   permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
 
   @@id([roleId, permissionId])
+  @@index([permissionId])
 }
 
 model Category {
@@ -133,6 +136,8 @@ model Product {
 
   @@index([categoryId])
   @@index([isActive])
+  @@index([isActive, categoryId])
+  @@index([createdAt])
 }
 
 model ProductVariant {
@@ -209,6 +214,5 @@ model BranchProduct {
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@id([branchId, productId])
-  @@index([branchId])
   @@index([productId])
 }

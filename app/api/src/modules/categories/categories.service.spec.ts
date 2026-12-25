@@ -11,12 +11,16 @@ describe('CategoriesService', () => {
       update: vi.fn(),
       delete: vi.fn(),
     },
+    $transaction: vi.fn(),
   };
 
   let service: CategoriesService;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    prisma.$transaction.mockImplementation((cb: (tx: unknown) => unknown) =>
+      cb(prisma),
+    );
     service = new CategoriesService(prisma as never);
   });
 

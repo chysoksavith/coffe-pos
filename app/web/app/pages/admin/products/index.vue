@@ -10,6 +10,7 @@ import {
 definePageMeta({
   layout: 'admin',
   middleware: 'admin',
+  permission: 'menu:read',
 });
 
 const api = useApi();
@@ -54,8 +55,12 @@ const statusOptions = computed(() => [
 
 /** Loads categories for the filter dropdown. */
 async function loadCategories() {
-  const res = await api<ApiResponse<CategoryItem[]>>('/categories');
-  categories.value = res.data;
+  try {
+    const res = await api<ApiResponse<CategoryItem[]>>('/categories');
+    categories.value = res.data;
+  } catch (err: unknown) {
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
+  }
 }
 
 /** Loads catalog products matching active filters. */
@@ -72,6 +77,8 @@ async function loadProducts() {
       },
     });
     products.value = res.data;
+  } catch (err: unknown) {
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     loading.value = false;
   }
@@ -87,8 +94,7 @@ async function confirmDelete() {
     productToDelete.value = null;
     await loadProducts();
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to delete product');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     deleting.value = false;
   }

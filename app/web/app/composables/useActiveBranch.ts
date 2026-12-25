@@ -3,10 +3,13 @@ import type { ActiveBranchOption, ApiResponse } from '~/types/auth';
 /** Manages the authenticated user's accessible branches and active branch selection. */
 export function useActiveBranch() {
   const api = useApi();
+  const toast = useToast();
+  const { t } = useI18n();
   const { token } = useAuth();
   const activeBranchId = useCookie<string | null>('coffe_pos_branch_id', {
     default: () => null,
     sameSite: 'lax',
+    secure: !import.meta.dev,
   });
   const branches = useState<ActiveBranchOption[]>('active_branches', () => []);
   const loading = useState<boolean>('active_branches_loading', () => false);
@@ -39,6 +42,10 @@ export function useActiveBranch() {
         activeBranchId.value = fallback?.id ?? null;
       }
       return res.data;
+    } catch (err: unknown) {
+      branches.value = [];
+      toast.error(getApiErrorMessage(err, t('common.requestFailed')));
+      return [];
     } finally {
       loading.value = false;
     }
@@ -51,6 +58,12 @@ export function useActiveBranch() {
     }
   }
 
+  /** Clears cached branch list and selected branch cookie on auth/user change. */
+  function clearBranches() {
+    branches.value = [];
+    activeBranchId.value = null;
+  }
+
   return {
     branches,
     activeBranch,
@@ -58,5 +71,6 @@ export function useActiveBranch() {
     loading,
     loadBranches,
     setActiveBranch,
+    clearBranches,
   };
 }

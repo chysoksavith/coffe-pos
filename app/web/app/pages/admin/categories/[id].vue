@@ -5,6 +5,7 @@ import type { CategoryItem } from '~/types/menu';
 definePageMeta({
   layout: 'admin',
   middleware: 'admin',
+  permission: 'menu:manage',
 });
 
 const route = useRoute();
@@ -25,8 +26,7 @@ async function loadCategory() {
     );
     category.value = res.data;
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Category not found');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
     await navigateTo('/admin/categories');
   } finally {
     loading.value = false;
@@ -50,8 +50,7 @@ async function handleUpdate(payload: {
     toast.success(t('menu.categoryUpdated'));
     await navigateTo('/admin/categories');
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to update category');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     submitting.value = false;
   }

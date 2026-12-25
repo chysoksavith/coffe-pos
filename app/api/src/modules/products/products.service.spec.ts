@@ -18,6 +18,11 @@ describe('ProductsService', () => {
     modifierGroup: {
       findMany: vi.fn(),
     },
+    productVariant: {
+      update: vi.fn(),
+      create: vi.fn(),
+      deleteMany: vi.fn(),
+    },
     $transaction: vi.fn(),
   };
 
@@ -25,6 +30,9 @@ describe('ProductsService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    prisma.$transaction.mockImplementation((cb: (tx: unknown) => unknown) =>
+      cb(prisma),
+    );
     service = new ProductsService(prisma as never);
   });
 
@@ -71,5 +79,40 @@ describe('ProductsService', () => {
         }),
       }),
     );
+  });
+
+  it('preserves existing variant IDs when updating a product', async () => {
+    prisma.product.findUnique.mockResolvedValue({
+      id: 'prod-1',
+      sku: 'COF-LATTE',
+      categoryId: 'cat-1',
+      variants: [
+        { id: 'var-keep', nameEn: 'Hot S' },
+        { id: 'var-remove', nameEn: 'Hot L' },
+      ],
+    });
+    prisma.product.update.mockResolvedValue({ id: 'prod-1' });
+
+    await service.updateProduct('prod-1', {
+      variants: [
+        { id: 'var-keep', nameEn: 'Hot Small', priceDeltaCents: 0, isDefault: true },
+        { nameEn: 'Iced M', priceDeltaCents: 50, isDefault: false },
+      ],
+    });
+
+    expect(prisma.productVariant.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'var-keep' },
+        data: expect.objectContaining({ nameEn: 'Hot Small' }),
+      }),
+    );
+    expect(prisma.productVariant.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ productId: 'prod-1', nameEn: 'Iced M' }),
+      }),
+    );
+    expect(prisma.productVariant.deleteMany).toHaveBeenCalledWith({
+      where: { productId: 'prod-1', id: { in: ['var-remove'] } },
+    });
   });
 });

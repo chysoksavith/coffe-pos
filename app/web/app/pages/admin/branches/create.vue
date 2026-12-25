@@ -4,6 +4,7 @@ import type { BranchFormPayload } from '~/components/admin/BranchForm.vue';
 definePageMeta({
   layout: 'admin',
   middleware: 'admin',
+  permission: 'branch:manage_all',
 });
 
 const api = useApi();
@@ -25,8 +26,7 @@ async function handleCreate(payload: BranchFormPayload) {
     await refreshActiveBranches();
     await navigateTo('/admin/branches');
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to create branch');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     saving.value = false;
   }

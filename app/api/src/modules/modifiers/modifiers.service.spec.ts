@@ -12,8 +12,9 @@ describe('ModifiersService', () => {
       delete: vi.fn(),
     },
     modifierOption: {
+      update: vi.fn(),
+      create: vi.fn(),
       deleteMany: vi.fn(),
-      createMany: vi.fn(),
     },
     $transaction: vi.fn(),
   };
@@ -22,6 +23,9 @@ describe('ModifiersService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    prisma.$transaction.mockImplementation((cb: (tx: unknown) => unknown) =>
+      cb(prisma),
+    );
     service = new ModifiersService(prisma as never);
   });
 
@@ -82,5 +86,41 @@ describe('ModifiersService', () => {
         }),
       }),
     );
+  });
+
+  it('preserves existing modifier option IDs when updating a modifier group', async () => {
+    prisma.modifierGroup.findUnique.mockResolvedValue({
+      id: 'grp-1',
+      isRequired: true,
+      minSelect: 1,
+      maxSelect: 1,
+      options: [
+        { id: 'opt-keep', nameEn: '50% Sugar' },
+        { id: 'opt-remove', nameEn: '100% Sugar' },
+      ],
+    });
+    prisma.modifierGroup.update.mockResolvedValue({ id: 'grp-1' });
+
+    await service.updateModifierGroup('grp-1', {
+      options: [
+        { id: 'opt-keep', nameEn: 'Half Sweet', priceDeltaCents: 0 },
+        { nameEn: 'No Sugar', priceDeltaCents: 0 },
+      ],
+    });
+
+    expect(prisma.modifierOption.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'opt-keep' },
+        data: expect.objectContaining({ nameEn: 'Half Sweet' }),
+      }),
+    );
+    expect(prisma.modifierOption.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ groupId: 'grp-1', nameEn: 'No Sugar' }),
+      }),
+    );
+    expect(prisma.modifierOption.deleteMany).toHaveBeenCalledWith({
+      where: { groupId: 'grp-1', id: { in: ['opt-remove'] } },
+    });
   });
 });

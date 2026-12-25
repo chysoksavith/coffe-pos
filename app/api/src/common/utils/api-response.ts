@@ -62,8 +62,6 @@ export function sendList<T>(
   };
 }
 
-export const sendPaginatedResponse = sendList;
-
 export function sendError(
   message = 'Error',
   errors?: unknown,

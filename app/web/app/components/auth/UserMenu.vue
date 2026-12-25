@@ -53,17 +53,16 @@ async function handleExitImpersonation() {
     toast.success(t('auth.returnedToAdmin'));
     await navigateTo('/admin/users');
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to return to admin');
+    toast.error(getApiErrorMessage(err, t('auth.returnToAdminFailed')));
   } finally {
     exiting.value = false;
   }
 }
 
-/** Signs out the current user and shows a toast notification. */
+/** Signs out the current user, revokes the session, and shows a toast notification. */
 async function handleLogout() {
   closeMenu();
-  logout();
+  await logout();
   toast.info(t('auth.signedOut'));
   await navigateTo('/login');
 }

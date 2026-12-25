@@ -1,14 +1,20 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   IsArray,
   IsBoolean,
   IsInt,
   IsOptional,
   IsString,
+  Matches,
+  Max,
   MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
+
+const SAFE_URL_PATTERN = /^$|^(https?:\/\/|\/uploads\/)/i;
+const MAX_PRICE_CENTS = 100_000_000;
 
 export class ProductVariantInputDto {
   @IsOptional()
@@ -27,6 +33,8 @@ export class ProductVariantInputDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt()
+  @Min(-MAX_PRICE_CENTS)
+  @Max(MAX_PRICE_CENTS)
   priceDeltaCents?: number;
 
   @IsOptional()
@@ -62,11 +70,15 @@ export class CreateProductDto {
   @IsOptional()
   @IsString()
   @MaxLength(500)
+  @Matches(SAFE_URL_PATTERN, {
+    message: 'imageUrl must start with http://, https://, or /uploads/',
+  })
   imageUrl?: string;
 
   @Type(() => Number)
   @IsInt()
   @Min(0)
+  @Max(MAX_PRICE_CENTS)
   basePriceCents!: number;
 
   @IsString()
@@ -78,12 +90,14 @@ export class CreateProductDto {
 
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(100)
   @ValidateNested({ each: true })
   @Type(() => ProductVariantInputDto)
   variants?: ProductVariantInputDto[];
 
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(100)
   @IsString({ each: true })
   modifierGroupIds?: string[];
 }

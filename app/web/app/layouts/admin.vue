@@ -19,8 +19,7 @@ async function handleReturnToAdmin() {
     toast.success(t('auth.returnedToAdmin'));
     await navigateTo('/admin/users');
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to return to admin');
+    toast.error(getApiErrorMessage(err, t('auth.returnToAdminFailed')));
   } finally {
     exitingImpersonation.value = false;
   }

@@ -3,6 +3,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../../common/types/auth.types.js';
 import { BranchMenuService } from './branch-menu.service.js';
 
+const superAdminUser: AuthenticatedUser = {
+  id: 'u-super',
+  email: 'superadmin@superadmin.com',
+  name: 'Super Admin',
+  phone: null,
+  avatarUrl: null,
+  isActive: true,
+  role: { id: 'r-super', name: 'super-admin', label: 'Super Admin' },
+  permissions: [],
+  branches: [],
+};
+
 const branchAUser: AuthenticatedUser = {
   id: 'u-branch-a',
   email: 'manager@branch-a.local',
@@ -11,9 +23,15 @@ const branchAUser: AuthenticatedUser = {
   avatarUrl: null,
   isActive: true,
   role: { id: 'r-mgr', name: 'branch-manager', label: 'Branch Manager' },
-  permissions: ['branch:read', 'menu:read', 'menu:manage'],
+  permissions: ['branch:read', 'menu:read', 'branch_menu:manage'],
   branches: [
-    { id: 'branch-a', code: 'BR-A', name: 'Branch A', isDefault: true },
+    {
+      id: 'branch-a',
+      code: 'BR-A',
+      name: 'Branch A',
+      isDefault: true,
+      isActive: true,
+    },
   ],
 };
 
@@ -39,6 +57,22 @@ describe('BranchMenuService', () => {
     expect(prisma.branch.findUnique).not.toHaveBeenCalled();
   });
 
+  it('allows super-admin to read and override any branch menu even with no assigned branches', async () => {
+    prisma.branch.findUnique.mockResolvedValue({
+      id: 'branch-z',
+      code: 'BR-Z',
+      name: 'Branch Z',
+      currency: 'USD',
+      exchangeRateKhr: 4100,
+      taxRateBps: 0,
+    });
+    prisma.category.findMany.mockResolvedValue([]);
+    prisma.product.findMany.mockResolvedValue([]);
+
+    const menu = await service.getBranchMenu('branch-z', {}, superAdminUser);
+    expect(menu.branch.id).toBe('branch-z');
+  });
+
   it('blocks Branch A user from overriding a product in Branch B', async () => {
     await expect(
       service.upsertBranchProduct(
@@ -51,7 +85,7 @@ describe('BranchMenuService', () => {
     expect(prisma.branchProduct.upsert).not.toHaveBeenCalled();
   });
 
-  it('merges per-branch price override and availability flags cleanly', async () => {
+  it('pushes onlyAvailable filter into Prisma where and merges overrides cleanly', async () => {
     prisma.branch.findUnique.mockResolvedValue({
       id: 'branch-a',
       code: 'BR-A',
@@ -61,7 +95,14 @@ describe('BranchMenuService', () => {
       taxRateBps: 0,
     });
     prisma.category.findMany.mockResolvedValue([
-      { id: 'cat-1', nameEn: 'Coffee', nameKm: null, icon: null, sortOrder: 1, isActive: true },
+      {
+        id: 'cat-1',
+        nameEn: 'Coffee',
+        nameKm: null,
+        icon: null,
+        sortOrder: 1,
+        isActive: true,
+      },
     ]);
     prisma.product.findMany.mockResolvedValue([
       {
@@ -79,21 +120,6 @@ describe('BranchMenuService', () => {
           },
         ],
       },
-      {
-        id: 'prod-2',
-        sku: 'COF-AMER',
-        nameEn: 'Americano',
-        basePriceCents: 200,
-        branchProducts: [
-          {
-            branchId: 'branch-a',
-            productId: 'prod-2',
-            isAvailable: false,
-            outOfStock: true,
-            priceCentsOverride: null,
-          },
-        ],
-      },
     ]);
 
     const menu = await service.getBranchMenu(
@@ -102,6 +128,20 @@ describe('BranchMenuService', () => {
       branchAUser,
     );
 
+    expect(prisma.product.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          NOT: {
+            branchProducts: {
+              some: {
+                branchId: 'branch-a',
+                OR: [{ isAvailable: false }, { outOfStock: true }],
+              },
+            },
+          },
+        }),
+      }),
+    );
     expect(menu.items).toHaveLength(1);
     expect(menu.items[0]?.effectivePriceCents).toBe(290);
     expect(menu.items[0]?.hasOverride).toBe(true);

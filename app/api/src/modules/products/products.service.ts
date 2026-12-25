@@ -43,7 +43,7 @@ export class ProductsService {
   async listProducts(query: ListProductsQueryDto) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
-    const skip = (page - 1) * limit;
+    const skip = query.skip ?? (page - 1) * limit;
 
     const where: Prisma.ProductWhereInput = {};
     if (query.categoryId) {
@@ -128,7 +128,12 @@ export class ProductsService {
         basePriceCents: dto.basePriceCents,
         categoryId: dto.categoryId,
         isActive: dto.isActive ?? true,
-        variants: variants.length > 0 ? { create: variants } : undefined,
+        variants:
+          variants.length > 0
+            ? {
+                create: variants.map(({ id: _id, ...variant }) => variant),
+              }
+            : undefined,
         modifierGroups:
           modifierGroupIds.length > 0
             ? {
@@ -210,13 +215,30 @@ export class ProductsService {
 
     return this.prisma.$transaction(async (tx) => {
       if (normalizedVariants !== undefined) {
-        await tx.productVariant.deleteMany({ where: { productId: id } });
-        if (normalizedVariants.length > 0) {
-          await tx.productVariant.createMany({
-            data: normalizedVariants.map((variant) => ({
-              productId: id,
-              ...variant,
-            })),
+        const existingIds = new Set(existing.variants.map((v) => v.id));
+        const keptIds = new Set<string>();
+
+        for (const variant of normalizedVariants) {
+          const { id: variantId, ...variantFields } = variant;
+          if (variantId && existingIds.has(variantId)) {
+            keptIds.add(variantId);
+            await tx.productVariant.update({
+              where: { id: variantId },
+              data: variantFields,
+            });
+          } else {
+            await tx.productVariant.create({
+              data: { productId: id, ...variantFields },
+            });
+          }
+        }
+
+        const removedIds = existing.variants
+          .map((v) => v.id)
+          .filter((variantId) => !keptIds.has(variantId));
+        if (removedIds.length > 0) {
+          await tx.productVariant.deleteMany({
+            where: { productId: id, id: { in: removedIds } },
           });
         }
       }
@@ -265,6 +287,7 @@ export class ProductsService {
       }
 
       return {
+        id: variant.id?.trim() || undefined,
         nameEn,
         nameKm: variant.nameKm?.trim() || null,
         priceDeltaCents: variant.priceDeltaCents ?? 0,

@@ -182,7 +182,32 @@
               "host": ["{{baseUrl}}"],
               "path": ["auth", "password"]
             },
-            "description": "Updates the authenticated user's password."
+            "description": "Updates the authenticated user's password and revokes prior JWTs."
+          },
+          "response": []
+        },
+        {
+          "name": "Logout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('accessToken', '');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "logout"]
+            },
+            "description": "Increments tokenVersion to revoke active JWT sessions."
           },
           "response": []
         },
@@ -705,7 +730,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["branches", "{{branchId}}", "products", "{{productId}}"]
             },
-            "description": "Upserts a branch-specific availability, stock status, or price override (in cents). Requires `menu:manage` and branch access."
+            "description": "Upserts a branch-specific availability, stock status, or price override (in cents). Requires `branch_menu:manage` and branch access."
           },
           "response": []
         }

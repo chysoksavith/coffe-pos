@@ -1,16 +1,21 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import argon2 from 'argon2';
-import type { AuthenticatedUser } from '../../common/types/auth.types.js';
+import {
+  mapPermissions,
+  type AuthenticatedUser,
+} from '../../common/types/auth.types.js';
 import {
   assertAnyBranchAccess,
   assertBranchAccess,
   canManageAllBranches,
+  getAssignedBranchIds,
   resolveBranchScope,
   resolveWriteBranchId,
 } from '../../common/utils/branch-access.js';
@@ -57,11 +62,19 @@ const USER_PUBLIC_SELECT = {
   },
 } as const;
 
+const ROLE_WITH_PERMISSIONS_SELECT = {
+  id: true,
+  name: true,
+  permissions: {
+    select: { permission: { select: { key: true } } },
+  },
+} as const;
+
 @Injectable()
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Returns a paginated list of users scoped to the actor's accessible branches. */
+  /** Returns a paginated list of users scoped to the actor's accessible branches (all for super-admin). */
   async listUsers(query: ListUsersQueryDto, actor: AuthenticatedUser) {
     const search = query.search?.trim();
     const branchScope = resolveBranchScope(actor, query.branchId);
@@ -102,25 +115,30 @@ export class UsersService {
     };
   }
 
-  /** Returns a single user profile after verifying the actor's branch access. */
+  /** Returns a single user profile scoped to the actor's branches (uniform 404 when out-of-scope). */
   async getUserById(id: string, actor: AuthenticatedUser) {
-    const user = await this.prisma.user.findUnique({
-      where: { id },
-      select: USER_PUBLIC_SELECT,
-    });
+    const allowAll = canManageAllBranches(actor);
+    const user = allowAll
+      ? await this.prisma.user.findUnique({
+          where: { id },
+          select: USER_PUBLIC_SELECT,
+        })
+      : await this.prisma.user.findFirst({
+          where: {
+            id,
+            branches: { some: { branchId: { in: getAssignedBranchIds(actor) } } },
+          },
+          select: USER_PUBLIC_SELECT,
+        });
+
     if (!user) {
       throw new NotFoundException('User not found');
     }
 
-    assertAnyBranchAccess(
-      actor,
-      user.branches.map((ub) => ub.branch.id),
-    );
-
     return user;
   }
 
-  /** Creates a new staff user scoped to the actor's authorized branch(es). */
+  /** Creates a new staff user scoped to the actor's authorized branch(es) without role escalation. */
   async createUser(dto: CreateUserDto, actor: AuthenticatedUser) {
     const email = dto.email.trim().toLowerCase();
 
@@ -136,15 +154,16 @@ export class UsersService {
     if (roleId) {
       const role = await this.prisma.role.findUnique({
         where: { id: roleId },
-        select: { id: true },
+        select: ROLE_WITH_PERMISSIONS_SELECT,
       });
       if (!role) {
         throw new NotFoundException('Role not found');
       }
+      this.assertCanAssignRole(actor, role);
     } else {
       const defaultRole = await this.prisma.role.findFirst({
         where: { isDefault: true },
-        select: { id: true },
+        select: ROLE_WITH_PERMISSIONS_SELECT,
       });
       if (!defaultRole) {
         throw new InternalServerErrorException('Default role is not configured');
@@ -198,9 +217,9 @@ export class UsersService {
     });
   }
 
-  /** Updates a user's profile fields after verifying the actor's branch access. */
+  /** Updates a user's profile fields after verifying branch access and role hierarchy. */
   async updateUser(id: string, dto: UpdateUserDto, actor: AuthenticatedUser) {
-    await this.assertTargetUserInActorBranch(id, actor);
+    await this.assertCanManageTargetUser(id, actor);
 
     return this.prisma.user.update({
       where: { id },
@@ -215,62 +234,67 @@ export class UsersService {
     });
   }
 
-  /** Updates a user's role while enforcing branch isolation and admin safeguards. */
+  /** Atomically updates a user's role while preventing privilege escalation and last-admin demotion. */
   async updateUserRole(
     targetUserId: string,
     dto: UpdateUserRoleDto,
     actor: AuthenticatedUser,
   ) {
-    const [targetUser, targetRole] = await Promise.all([
-      this.prisma.user.findUnique({
-        where: { id: targetUserId },
-        select: {
-          id: true,
-          role: { select: { name: true } },
-          branches: { select: { branchId: true } },
-        },
-      }),
-      this.prisma.role.findUnique({
-        where: { id: dto.roleId },
-        select: { id: true, name: true },
-      }),
-    ]);
+    return this.prisma.$transaction(async (tx) => {
+      const [targetUser, targetRole] = await Promise.all([
+        tx.user.findUnique({
+          where: { id: targetUserId },
+          select: {
+            id: true,
+            role: { select: ROLE_WITH_PERMISSIONS_SELECT },
+            branches: { select: { branchId: true } },
+          },
+        }),
+        tx.role.findUnique({
+          where: { id: dto.roleId },
+          select: ROLE_WITH_PERMISSIONS_SELECT,
+        }),
+      ]);
 
-    if (!targetUser) {
-      throw new NotFoundException('User not found');
-    }
-    assertAnyBranchAccess(
-      actor,
-      targetUser.branches.map((b) => b.branchId),
-    );
-    if (!targetRole) {
-      throw new NotFoundException('Role not found');
-    }
-
-    if (
-      targetUserId === actor.id &&
-      (targetUser.role.name === 'admin' ||
-        targetUser.role.name === 'super-admin') &&
-      targetRole.name !== targetUser.role.name
-    ) {
-      const activeAdmins = await this.prisma.user.count({
-        where: { isActive: true, role: { name: targetUser.role.name } },
-      });
-      if (activeAdmins <= 1) {
-        throw new BadRequestException(
-          `Cannot demote the last active ${targetUser.role.name}`,
-        );
+      if (!targetUser) {
+        throw new NotFoundException('User not found');
       }
-    }
+      assertAnyBranchAccess(
+        actor,
+        targetUser.branches.map((b) => b.branchId),
+      );
+      this.assertCanModifyUserRole(actor, targetUser.role);
 
-    return this.prisma.user.update({
-      where: { id: targetUserId },
-      data: { roleId: targetRole.id },
-      select: USER_PUBLIC_SELECT,
+      if (!targetRole) {
+        throw new NotFoundException('Role not found');
+      }
+      this.assertCanAssignRole(actor, targetRole);
+
+      if (
+        targetUserId === actor.id &&
+        (targetUser.role.name === 'admin' ||
+          targetUser.role.name === 'super-admin') &&
+        targetRole.name !== targetUser.role.name
+      ) {
+        const activeAdmins = await tx.user.count({
+          where: { isActive: true, role: { name: targetUser.role.name } },
+        });
+        if (activeAdmins <= 1) {
+          throw new BadRequestException(
+            `Cannot demote the last active ${targetUser.role.name}`,
+          );
+        }
+      }
+
+      return tx.user.update({
+        where: { id: targetUserId },
+        data: { roleId: targetRole.id },
+        select: USER_PUBLIC_SELECT,
+      });
     });
   }
 
-  /** Enables or disables a user account while enforcing branch access and blocking self-disable. */
+  /** Enables or disables a user account while enforcing branch access and role hierarchy. */
   async updateUserStatus(
     targetUserId: string,
     dto: UpdateUserStatusDto,
@@ -280,54 +304,45 @@ export class UsersService {
       throw new BadRequestException('Cannot disable your own account');
     }
 
-    await this.assertTargetUserInActorBranch(targetUserId, actor);
+    await this.assertCanManageTargetUser(targetUserId, actor);
 
     return this.prisma.user.update({
       where: { id: targetUserId },
-      data: { isActive: dto.isActive },
+      data: {
+        isActive: dto.isActive,
+        ...(!dto.isActive ? { tokenVersion: { increment: 1 } } : {}),
+      },
       select: USER_PUBLIC_SELECT,
     });
   }
 
-  /** Resets a staff member's password after verifying the actor's branch access. */
+  /** Resets a staff member's password and revokes all of their active JWT sessions. */
   async resetUserPassword(
     targetUserId: string,
     dto: ResetUserPasswordDto,
     actor: AuthenticatedUser,
   ) {
-    await this.assertTargetUserInActorBranch(targetUserId, actor);
+    await this.assertCanManageTargetUser(targetUserId, actor);
 
     const passwordHash = await argon2.hash(dto.newPassword);
     await this.prisma.user.update({
       where: { id: targetUserId },
-      data: { passwordHash },
+      data: {
+        passwordHash,
+        tokenVersion: { increment: 1 },
+      },
     });
 
     return { id: targetUserId };
   }
 
-  /** Deletes a staff user account while blocking self-delete and super-admin deletion. */
+  /** Deletes a staff user account while blocking self-delete, super-admin deletion, and escalation. */
   async deleteUser(targetUserId: string, actor: AuthenticatedUser) {
     if (targetUserId === actor.id) {
       throw new BadRequestException('Cannot delete your own account');
     }
 
-    const target = await this.prisma.user.findUnique({
-      where: { id: targetUserId },
-      select: {
-        id: true,
-        role: { select: { name: true } },
-        branches: { select: { branchId: true } },
-      },
-    });
-    if (!target) {
-      throw new NotFoundException('User not found');
-    }
-
-    assertAnyBranchAccess(
-      actor,
-      target.branches.map((b) => b.branchId),
-    );
+    const target = await this.assertCanManageTargetUser(targetUserId, actor);
 
     if (target.role.name === 'super-admin') {
       throw new BadRequestException('Super-admin accounts cannot be deleted');
@@ -337,13 +352,13 @@ export class UsersService {
     return { id: targetUserId };
   }
 
-  /** Replaces a user's branch assignments while enforcing actor branch access. */
+  /** Replaces a user's branch assignments within the actor's authorized branch scope. */
   async assignUserBranches(
     targetUserId: string,
     dto: AssignUserBranchesDto,
     actor: AuthenticatedUser,
   ) {
-    await this.assertTargetUserInActorBranch(targetUserId, actor);
+    await this.assertCanManageTargetUser(targetUserId, actor);
 
     const branchIds = [...new Set(dto.branchIds)];
     for (const branchId of branchIds) {
@@ -360,13 +375,33 @@ export class UsersService {
       }
     }
 
-    const resolvedDefaultId =
-      dto.defaultBranchId && branchIds.includes(dto.defaultBranchId)
-        ? dto.defaultBranchId
-        : (branchIds[0] ?? null);
+    const allowAll = canManageAllBranches(actor);
+    const actorBranchIds = getAssignedBranchIds(actor);
 
     return this.prisma.$transaction(async (tx) => {
-      await tx.userBranch.deleteMany({ where: { userId: targetUserId } });
+      if (allowAll) {
+        await tx.userBranch.deleteMany({ where: { userId: targetUserId } });
+      } else {
+        await tx.userBranch.deleteMany({
+          where: {
+            userId: targetUserId,
+            branchId: { in: actorBranchIds },
+          },
+        });
+      }
+
+      const preservedDefault = allowAll
+        ? null
+        : await tx.userBranch.findFirst({
+            where: { userId: targetUserId, isDefault: true },
+            select: { branchId: true },
+          });
+
+      const resolvedDefaultId = preservedDefault
+        ? null
+        : dto.defaultBranchId && branchIds.includes(dto.defaultBranchId)
+          ? dto.defaultBranchId
+          : (branchIds[0] ?? null);
 
       if (branchIds.length > 0) {
         await tx.userBranch.createMany({
@@ -385,8 +420,8 @@ export class UsersService {
     });
   }
 
-  /** Ensures the target user exists and belongs to at least one of the actor's branches. */
-  private async assertTargetUserInActorBranch(
+  /** Ensures the target user exists, shares branch scope, and is not above the actor's privilege level. */
+  private async assertCanManageTargetUser(
     targetUserId: string,
     actor: AuthenticatedUser,
   ) {
@@ -394,6 +429,7 @@ export class UsersService {
       where: { id: targetUserId },
       select: {
         id: true,
+        role: { select: ROLE_WITH_PERMISSIONS_SELECT },
         branches: { select: { branchId: true } },
       },
     });
@@ -405,5 +441,60 @@ export class UsersService {
       actor,
       existing.branches.map((b) => b.branchId),
     );
+    this.assertCanModifyUserRole(actor, existing.role);
+
+    return existing;
+  }
+
+  /** Prevents non-super-admins from modifying super-admin accounts or users with higher permissions. */
+  private assertCanModifyUserRole(
+    actor: AuthenticatedUser,
+    targetRole: {
+      name: string;
+      permissions?: ReadonlyArray<{ permission: { key: string } }>;
+    },
+  ) {
+    if (actor.role.name === 'super-admin') {
+      return;
+    }
+    if (targetRole.name === 'super-admin') {
+      throw new ForbiddenException(
+        'Only super-admin can manage super-admin accounts',
+      );
+    }
+
+    const targetPerms = mapPermissions(targetRole.permissions ?? []);
+    const actorPerms = new Set(actor.permissions);
+    if (targetPerms.some((key) => !actorPerms.has(key))) {
+      throw new ForbiddenException(
+        'Cannot manage a user with permissions you do not hold',
+      );
+    }
+  }
+
+  /** Prevents non-super-admins from assigning super-admin or roles with permissions they lack. */
+  private assertCanAssignRole(
+    actor: AuthenticatedUser,
+    targetRole: {
+      name: string;
+      permissions?: ReadonlyArray<{ permission: { key: string } }>;
+    },
+  ) {
+    if (actor.role.name === 'super-admin') {
+      return;
+    }
+    if (targetRole.name === 'super-admin') {
+      throw new ForbiddenException(
+        'Only super-admin can assign the super-admin role',
+      );
+    }
+
+    const targetPerms = mapPermissions(targetRole.permissions ?? []);
+    const actorPerms = new Set(actor.permissions);
+    if (targetPerms.some((key) => !actorPerms.has(key))) {
+      throw new ForbiddenException(
+        'Cannot assign a role containing permissions you do not hold',
+      );
+    }
   }
 }

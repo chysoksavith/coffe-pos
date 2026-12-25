@@ -49,6 +49,16 @@ export class BranchMenuService {
         { nameKm: { contains: term, mode: 'insensitive' } },
       ];
     }
+    if (query.onlyAvailable) {
+      productWhere.NOT = {
+        branchProducts: {
+          some: {
+            branchId,
+            OR: [{ isAvailable: false }, { outOfStock: true }],
+          },
+        },
+      };
+    }
 
     const [categories, products] = await Promise.all([
       this.prisma.category.findMany({
@@ -94,26 +104,24 @@ export class BranchMenuService {
       }),
     ]);
 
-    const items = products
-      .map((product) => {
-        const override = product.branchProducts[0] ?? null;
-        const isAvailable = override?.isAvailable ?? true;
-        const outOfStock = override?.outOfStock ?? false;
-        const priceCentsOverride = override?.priceCentsOverride ?? null;
-        const effectivePriceCents =
-          priceCentsOverride ?? product.basePriceCents;
+    const items = products.map((product) => {
+      const override = product.branchProducts[0] ?? null;
+      const isAvailable = override?.isAvailable ?? true;
+      const outOfStock = override?.outOfStock ?? false;
+      const priceCentsOverride = override?.priceCentsOverride ?? null;
+      const effectivePriceCents =
+        priceCentsOverride ?? product.basePriceCents;
 
-        const { branchProducts: _bp, ...rest } = product;
-        return {
-          ...rest,
-          isAvailable,
-          outOfStock,
-          priceCentsOverride,
-          effectivePriceCents,
-          hasOverride: Boolean(override),
-        };
-      })
-      .filter((item) => (query.onlyAvailable ? item.isAvailable && !item.outOfStock : true));
+      const { branchProducts: _bp, ...rest } = product;
+      return {
+        ...rest,
+        isAvailable,
+        outOfStock,
+        priceCentsOverride,
+        effectivePriceCents,
+        hasOverride: Boolean(override),
+      };
+    });
 
     return {
       branch,

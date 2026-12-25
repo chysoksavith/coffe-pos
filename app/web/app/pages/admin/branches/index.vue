@@ -4,6 +4,7 @@ import type { ApiResponse, BranchItem } from '~/types/auth';
 definePageMeta({
   layout: 'admin',
   middleware: 'admin',
+  permission: 'branch:read',
 });
 
 const api = useApi();
@@ -53,6 +54,8 @@ async function loadBranches() {
       },
     });
     branches.value = res.data;
+  } catch (err: unknown) {
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     loading.value = false;
   }
@@ -68,8 +71,7 @@ async function confirmDeleteBranch() {
     branchToDelete.value = null;
     await Promise.all([loadBranches(), refreshActiveBranches()]);
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to delete branch');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     deleting.value = false;
   }

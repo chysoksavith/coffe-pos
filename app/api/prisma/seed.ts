@@ -18,6 +18,24 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString }),
 });
 
+/** Resolves a seed account password, enforcing strong env passwords in production. */
+function resolveSeedPassword(
+  envValue: string | undefined,
+  envName: string,
+  isProduction: boolean,
+): string {
+  const trimmed = envValue?.trim();
+  if (isProduction) {
+    if (!trimmed || trimmed.length < 12) {
+      throw new Error(
+        `${envName} must be set to at least 12 characters in production`,
+      );
+    }
+    return trimmed;
+  }
+  return trimmed || '123';
+}
+
 /** Seeds POS system roles, permissions, and initial admin/super-admin accounts. */
 async function main() {
   const superAdminRole = await prisma.role.upsert({
@@ -82,15 +100,26 @@ async function main() {
 
   await seedPermissions(prisma);
 
+  const isProduction = process.env.NODE_ENV === 'production';
+  const resetPasswords = process.env.SEED_RESET_PASSWORDS === 'true';
+
   const adminEmail = (process.env.SEED_ADMIN_EMAIL ?? 'admin@coffepos.local')
     .trim()
     .toLowerCase();
-  const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? '123';
+  const adminPassword = resolveSeedPassword(
+    process.env.SEED_ADMIN_PASSWORD,
+    'SEED_ADMIN_PASSWORD',
+    isProduction,
+  );
   const passwordHash = await argon2.hash(adminPassword);
 
   const adminUser = await prisma.user.upsert({
     where: { email: adminEmail },
-    update: { passwordHash, roleId: adminRole.id, isActive: true },
+    update: {
+      ...(resetPasswords ? { passwordHash } : {}),
+      roleId: adminRole.id,
+      isActive: true,
+    },
     create: {
       email: adminEmail,
       name: 'Coffe POS Admin',
@@ -105,7 +134,11 @@ async function main() {
   )
     .trim()
     .toLowerCase();
-  const superAdminPassword = process.env.SEED_SUPER_ADMIN_PASSWORD ?? '123';
+  const superAdminPassword = resolveSeedPassword(
+    process.env.SEED_SUPER_ADMIN_PASSWORD,
+    'SEED_SUPER_ADMIN_PASSWORD',
+    isProduction,
+  );
   const superAdminPasswordHash = await argon2.hash(superAdminPassword);
 
   await prisma.user.deleteMany({
@@ -114,7 +147,11 @@ async function main() {
 
   const superAdminUser = await prisma.user.upsert({
     where: { email: superAdminEmail },
-    update: { passwordHash: superAdminPasswordHash, roleId: superAdminRole.id, isActive: true },
+    update: {
+      ...(resetPasswords ? { passwordHash: superAdminPasswordHash } : {}),
+      roleId: superAdminRole.id,
+      isActive: true,
+    },
     create: {
       email: superAdminEmail,
       name: 'Super Admin',

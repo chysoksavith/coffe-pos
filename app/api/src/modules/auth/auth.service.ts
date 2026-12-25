@@ -14,12 +14,19 @@ import {
   mapPermissions,
   mapUserBranches,
   type AuthenticatedUser,
+  type ImpersonatorSummary,
 } from '../../common/types/auth.types.js';
-import { assertAnyBranchAccess } from '../../common/utils/branch-access.js';
+import {
+  canManageAllBranches,
+  getAssignedBranchIds,
+} from '../../common/utils/branch-access.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
+
+type AuthUserRecord = Prisma.UserGetPayload<{ select: typeof AUTH_USER_SELECT }>;
 
 @Injectable()
 export class AuthService {
@@ -28,8 +35,12 @@ export class AuthService {
     private readonly jwtService: JwtService,
   ) {}
 
-  /** Registers a new user with the default role and returns a signed JWT. */
+  /** Registers a new user with the default role when public registration is enabled. */
   async register(dto: RegisterDto) {
+    if (process.env.ALLOW_PUBLIC_REGISTER !== 'true') {
+      throw new ForbiddenException('Public registration is disabled');
+    }
+
     const email = dto.email.trim().toLowerCase();
 
     const existing = await this.prisma.user.findUnique({
@@ -64,25 +75,12 @@ export class AuthService {
     const accessToken = await this.jwtService.signAsync({
       sub: user.id,
       email: user.email,
+      tv: user.tokenVersion ?? 0,
     });
 
     return {
       accessToken,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        phone: user.phone,
-        avatarUrl: user.avatarUrl,
-        isActive: user.isActive,
-        role: {
-          id: user.role.id,
-          name: user.role.name,
-          label: user.role.label,
-        },
-        permissions: mapPermissions(user.role.permissions),
-        branches: mapUserBranches(user.branches),
-      },
+      user: this.formatAuthUser(user),
     };
   }
 
@@ -119,7 +117,11 @@ export class AuthService {
       data: { lastLoginAt: new Date() },
     });
 
-    const payload = { sub: user.id, email: user.email };
+    const payload = {
+      sub: user.id,
+      email: user.email,
+      tv: user.tokenVersion ?? 0,
+    };
     // Default JWT_EXPIRES_IN is 7d; shorten to 1d when rememberMe is explicitly false.
     const accessToken =
       dto.rememberMe === false
@@ -128,25 +130,11 @@ export class AuthService {
 
     return {
       accessToken,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        phone: user.phone,
-        avatarUrl: user.avatarUrl,
-        isActive: user.isActive,
-        role: {
-          id: user.role.id,
-          name: user.role.name,
-          label: user.role.label,
-        },
-        permissions: mapPermissions(user.role.permissions),
-        branches: mapUserBranches(user.branches),
-      },
+      user: this.formatAuthUser(user),
     };
   }
 
-  /** Changes the authenticated user's password after verifying the current password. */
+  /** Changes the authenticated user's password and invalidates all existing JWTs. */
   async changePassword(userId: string, dto: ChangePasswordDto) {
     if (dto.currentPassword === dto.newPassword) {
       throw new BadRequestException(
@@ -173,13 +161,27 @@ export class AuthService {
     const passwordHash = await argon2.hash(dto.newPassword);
     await this.prisma.user.update({
       where: { id: userId },
-      data: { passwordHash },
+      data: {
+        passwordHash,
+        tokenVersion: { increment: 1 },
+      },
     });
 
     return { id: userId };
   }
 
-  /** Issues a short-lived signed JWT to act as a target user while embedding the original admin ID. */
+  /** Increments tokenVersion to revoke active JWTs (revokes impersonator session if impersonating). */
+  async logout(actor: AuthenticatedUser) {
+    const userIdToRevoke = actor.impersonatedBy?.id ?? actor.id;
+    await this.prisma.user.update({
+      where: { id: userIdToRevoke },
+      data: { tokenVersion: { increment: 1 } },
+    });
+
+    return { loggedOut: true };
+  }
+
+  /** Issues a short-lived signed JWT to act as a target user while preventing privilege escalation. */
   async impersonateUser(targetUserId: string, actor: AuthenticatedUser) {
     if (actor.impersonatedBy) {
       throw new BadRequestException(
@@ -190,63 +192,79 @@ export class AuthService {
       throw new BadRequestException('Cannot impersonate your own account');
     }
 
-    const target = await this.prisma.user.findUnique({
-      where: { id: targetUserId },
-      select: AUTH_USER_SELECT,
-    });
+    const [target, actorRecord] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: targetUserId },
+        select: AUTH_USER_SELECT,
+      }),
+      this.prisma.user.findUnique({
+        where: { id: actor.id },
+        select: { tokenVersion: true },
+      }),
+    ]);
+
     if (!target) {
       throw new NotFoundException('User not found');
     }
     if (!target.isActive) {
       throw new BadRequestException('Cannot sign in as a disabled user');
     }
-    if (
-      target.role.name === 'super-admin' &&
-      actor.role.name !== 'super-admin'
-    ) {
-      throw new ForbiddenException('Cannot impersonate a super-admin account');
-    }
 
-    assertAnyBranchAccess(
-      actor,
-      target.branches.map((ub) => ub.branch.id),
-    );
+    const isSuperAdmin = actor.role.name === 'super-admin';
+    if (!isSuperAdmin) {
+      if (target.role.name === 'super-admin') {
+        throw new ForbiddenException(
+          'Cannot impersonate a super-admin account',
+        );
+      }
+
+      const actorPermissions = new Set(actor.permissions);
+      const targetPermissions = mapPermissions(target.role.permissions);
+      const hasHigherPermission = targetPermissions.some(
+        (key) => !actorPermissions.has(key),
+      );
+      if (hasHigherPermission) {
+        throw new ForbiddenException(
+          'Cannot impersonate a user with permissions you do not hold',
+        );
+      }
+
+      if (!canManageAllBranches(actor)) {
+        const actorBranches = new Set(getAssignedBranchIds(actor));
+        const targetBranches = target.branches.map((ub) => ub.branch.id);
+        const allTargetBranchesAllowed =
+          targetBranches.length > 0 &&
+          targetBranches.every((branchId) => actorBranches.has(branchId));
+        if (!allTargetBranchesAllowed) {
+          throw new ForbiddenException(
+            'You do not have access to all branches assigned to this user',
+          );
+        }
+      }
+    }
 
     const accessToken = await this.jwtService.signAsync(
       {
         sub: target.id,
         email: target.email,
+        tv: target.tokenVersion ?? 0,
         impersonatedBy: actor.id,
+        impersonatorTv: actorRecord?.tokenVersion ?? 0,
       },
       { expiresIn: '2h' },
     );
 
     return {
       accessToken,
-      user: {
-        id: target.id,
-        email: target.email,
-        name: target.name,
-        phone: target.phone,
-        avatarUrl: target.avatarUrl,
-        isActive: target.isActive,
-        role: {
-          id: target.role.id,
-          name: target.role.name,
-          label: target.role.label,
-        },
-        permissions: mapPermissions(target.role.permissions),
-        branches: mapUserBranches(target.branches),
-        impersonatedBy: {
-          id: actor.id,
-          email: actor.email,
-          name: actor.name,
-        },
-      },
+      user: this.formatAuthUser(target, {
+        id: actor.id,
+        email: actor.email,
+        name: actor.name,
+      }),
     };
   }
 
-  /** Ends an active impersonation session and re-issues a fresh JWT for the original admin. */
+  /** Ends an active impersonation session and restores a bounded JWT for the original admin. */
   async exitImpersonation(actor: AuthenticatedUser) {
     if (!actor.impersonatedBy) {
       throw new BadRequestException('No active impersonation session');
@@ -260,29 +278,51 @@ export class AuthService {
       throw new UnauthorizedException('Original admin account is unavailable');
     }
 
-    const accessToken = await this.jwtService.signAsync({
-      sub: originalAdmin.id,
-      email: originalAdmin.email,
-    });
+    const originalPerms = mapPermissions(originalAdmin.role.permissions);
+    if (
+      originalAdmin.role.name !== 'super-admin' &&
+      !originalPerms.includes('user:manage')
+    ) {
+      throw new UnauthorizedException(
+        'Original admin account no longer has impersonation privileges',
+      );
+    }
+
+    const accessToken = await this.jwtService.signAsync(
+      {
+        sub: originalAdmin.id,
+        email: originalAdmin.email,
+        tv: originalAdmin.tokenVersion ?? 0,
+      },
+      { expiresIn: '8h' },
+    );
 
     return {
       accessToken,
-      user: {
-        id: originalAdmin.id,
-        email: originalAdmin.email,
-        name: originalAdmin.name,
-        phone: originalAdmin.phone,
-        avatarUrl: originalAdmin.avatarUrl,
-        isActive: originalAdmin.isActive,
-        role: {
-          id: originalAdmin.role.id,
-          name: originalAdmin.role.name,
-          label: originalAdmin.role.label,
-        },
-        permissions: mapPermissions(originalAdmin.role.permissions),
-        branches: mapUserBranches(originalAdmin.branches),
-        impersonatedBy: null,
+      user: this.formatAuthUser(originalAdmin, null),
+    };
+  }
+
+  /** Formats a Prisma AUTH_USER_SELECT record into the public AuthenticatedUser payload. */
+  private formatAuthUser(
+    user: AuthUserRecord,
+    impersonatedBy?: ImpersonatorSummary | null,
+  ): AuthenticatedUser {
+    return {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      phone: user.phone,
+      avatarUrl: user.avatarUrl,
+      isActive: user.isActive,
+      role: {
+        id: user.role.id,
+        name: user.role.name,
+        label: user.role.label,
       },
+      permissions: mapPermissions(user.role.permissions),
+      branches: mapUserBranches(user.branches),
+      ...(impersonatedBy !== undefined ? { impersonatedBy } : {}),
     };
   }
 }

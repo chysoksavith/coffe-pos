@@ -107,16 +107,26 @@ export class CategoriesService {
     });
   }
 
-  /** Deletes a category when no products are linked to it. */
+  /** Atomically deletes a category when no products are linked to it. */
   async deleteCategory(id: string) {
-    const existing = await this.getCategoryById(id);
-    if (existing._count.products > 0) {
-      throw new BadRequestException(
-        'Cannot delete a category that still has products',
-      );
-    }
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.category.findUnique({
+        where: { id },
+        include: {
+          _count: { select: { products: true } },
+        },
+      });
+      if (!existing) {
+        throw new NotFoundException('Category not found');
+      }
+      if (existing._count.products > 0) {
+        throw new BadRequestException(
+          'Cannot delete a category that still has products',
+        );
+      }
 
-    await this.prisma.category.delete({ where: { id } });
-    return { id };
+      await tx.category.delete({ where: { id } });
+      return { id };
+    });
   }
 }

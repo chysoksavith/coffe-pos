@@ -5,6 +5,7 @@ import type { CategoryItem } from '~/types/menu';
 definePageMeta({
   layout: 'admin',
   middleware: 'admin',
+  permission: 'menu:read',
 });
 
 const api = useApi();
@@ -50,6 +51,8 @@ async function loadCategories() {
       },
     });
     categories.value = res.data;
+  } catch (err: unknown) {
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     loading.value = false;
   }
@@ -65,8 +68,7 @@ async function confirmDelete() {
     categoryToDelete.value = null;
     await loadCategories();
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to delete category');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     deleting.value = false;
   }

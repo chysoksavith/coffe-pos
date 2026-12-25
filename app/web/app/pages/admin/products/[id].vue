@@ -9,6 +9,7 @@ import type {
 definePageMeta({
   layout: 'admin',
   middleware: 'admin',
+  permission: 'menu:manage',
 });
 
 const route = useRoute();
@@ -35,8 +36,7 @@ async function loadData() {
     categories.value = catRes.data;
     modifierGroups.value = modRes.data;
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Product not found');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
     await navigateTo('/admin/products');
   } finally {
     loading.value = false;
@@ -54,8 +54,7 @@ async function handleUpdate(payload: Record<string, unknown>) {
     toast.success(t('menu.productUpdated'));
     await navigateTo('/admin/products');
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to update product');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     submitting.value = false;
   }

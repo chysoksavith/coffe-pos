@@ -83,7 +83,10 @@ export class ModifiersService {
         maxSelect,
         sortOrder: dto.sortOrder ?? 0,
         isActive: dto.isActive ?? true,
-        options: options.length > 0 ? { create: options } : undefined,
+        options:
+          options.length > 0
+            ? { create: options.map(({ id: _id, ...opt }) => opt) }
+            : undefined,
       },
       include: MODIFIER_GROUP_INCLUDE,
     });
@@ -126,13 +129,30 @@ export class ModifiersService {
     return this.prisma.$transaction(async (tx) => {
       if (dto.options !== undefined) {
         const normalized = this.normalizeOptions(dto.options);
-        await tx.modifierOption.deleteMany({ where: { groupId: id } });
-        if (normalized.length > 0) {
-          await tx.modifierOption.createMany({
-            data: normalized.map((opt) => ({
-              groupId: id,
-              ...opt,
-            })),
+        const existingIds = new Set(existing.options.map((opt) => opt.id));
+        const keptIds = new Set<string>();
+
+        for (const option of normalized) {
+          const { id: optionId, ...optionFields } = option;
+          if (optionId && existingIds.has(optionId)) {
+            keptIds.add(optionId);
+            await tx.modifierOption.update({
+              where: { id: optionId },
+              data: optionFields,
+            });
+          } else {
+            await tx.modifierOption.create({
+              data: { groupId: id, ...optionFields },
+            });
+          }
+        }
+
+        const removedIds = existing.options
+          .map((opt) => opt.id)
+          .filter((optionId) => !keptIds.has(optionId));
+        if (removedIds.length > 0) {
+          await tx.modifierOption.deleteMany({
+            where: { groupId: id, id: { in: removedIds } },
           });
         }
       }
@@ -178,6 +198,7 @@ export class ModifiersService {
         throw new BadRequestException('Modifier option English name is required');
       }
       return {
+        id: opt.id?.trim() || undefined,
         nameEn,
         nameKm: opt.nameKm?.trim() || null,
         priceDeltaCents: opt.priceDeltaCents ?? 0,

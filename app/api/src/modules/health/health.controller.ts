@@ -1,23 +1,21 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { RateLimit } from '../../common/decorators/rate-limit.decorator.js';
-import { sendResponse } from '../../common/utils/api-response.js';
+import { sendSuccess } from '../../common/utils/api-response.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
 @Controller('health')
 export class HealthController {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** Checks database connectivity and returns HTTP 503 when Postgres is unreachable. */
   @Get()
   @RateLimit({ limit: 30, ttlMs: 60_000 })
   async check() {
     try {
       await this.prisma.$queryRaw`SELECT 1`;
-      return sendResponse({ status: 'ok', database: 'connected' }, 'Healthy');
+      return sendSuccess({ status: 'ok', database: 'connected' }, 'Healthy');
     } catch {
-      return sendResponse(
-        { status: 'degraded', database: 'disconnected' },
-        'Database disconnected',
-      );
+      throw new ServiceUnavailableException('Database disconnected');
     }
   }
 }

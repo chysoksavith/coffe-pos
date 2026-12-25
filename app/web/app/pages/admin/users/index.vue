@@ -9,6 +9,7 @@ import type {
 definePageMeta({
   layout: 'admin',
   middleware: 'admin',
+  permission: 'user:read',
 });
 
 const api = useApi();
@@ -16,6 +17,7 @@ const toast = useToast();
 const {
   user: currentUser,
   isImpersonating,
+  canManageAllBranches,
   hasPermission,
   impersonate,
   getDefaultRoute,
@@ -24,6 +26,9 @@ const { loadBranches: refreshActiveBranches } = useActiveBranch();
 const { t } = useI18n();
 
 const canManageUsers = computed(() => hasPermission('user:manage'));
+const isSuperAdmin = computed(
+  () => currentUser.value?.role?.name === 'super-admin',
+);
 const loading = ref(true);
 const deleting = ref(false);
 const impersonatingId = ref<string | null>(null);
@@ -74,7 +79,7 @@ function canImpersonate(target: AdminUserItem): boolean {
   return true;
 }
 
-/** Loads staff users, roles, and accessible branches from the API. */
+/** Loads staff users, roles, and all accessible branches (all org branches for super-admin). */
 async function loadData() {
   loading.value = true;
   try {
@@ -97,11 +102,17 @@ async function loadData() {
             message: '',
             data: [] as RoleItem[],
           }),
-      api<ApiResponse<ActiveBranchOption[]>>('/branches/my'),
+      canManageAllBranches.value
+        ? api<ApiResponse<ActiveBranchOption[]>>('/branches', {
+            query: { page: 1, limit: 100 },
+          })
+        : api<ApiResponse<ActiveBranchOption[]>>('/branches/my'),
     ]);
     users.value = usersRes.data;
     roles.value = rolesRes.data;
     branches.value = branchesRes.data;
+  } catch (err: unknown) {
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     loading.value = false;
   }
@@ -117,8 +128,7 @@ async function handleToggleStatus(target: AdminUserItem) {
     toast.success(t('admin.userStatusUpdated'));
     await loadData();
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to update status');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   }
 }
 
@@ -131,8 +141,7 @@ async function handleLoginAs(target: AdminUserItem) {
     toast.success(t('auth.impersonatedSuccess', { name: target.name }));
     await navigateTo(getDefaultRoute());
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to sign in as user');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     impersonatingId.value = null;
   }
@@ -148,8 +157,7 @@ async function confirmDeleteUser() {
     userToDelete.value = null;
     await loadData();
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to delete user');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     deleting.value = false;
   }
@@ -312,6 +320,7 @@ onMounted(() => {
                   @click="handleLoginAs(item)"
                 />
                 <UiButton
+                  v-if="item.role.name !== 'super-admin' || isSuperAdmin"
                   :to="`/admin/users/${item.id}`"
                   variant="ghost"
                   size="xs"
@@ -320,7 +329,10 @@ onMounted(() => {
                   :aria-label="t('common.edit')"
                 />
                 <UiButton
-                  v-if="item.id !== currentUser?.id"
+                  v-if="
+                    item.id !== currentUser?.id &&
+                    (item.role.name !== 'super-admin' || isSuperAdmin)
+                  "
                   variant="ghost"
                   size="xs"
                   :class="item.isActive ? 'text-warning' : 'text-success'"

@@ -1,7 +1,11 @@
 <script setup lang="ts">
+const config = useRuntimeConfig();
 const { login, getDefaultRoute } = useAuth();
 const toast = useToast();
 const { t } = useI18n();
+const allowPublicRegister = computed(() =>
+  Boolean(config.public.allowPublicRegister),
+);
 
 const email = ref('');
 const password = ref('');
@@ -69,7 +73,10 @@ async function handleSubmit() {
       </UiButton>
     </form>
 
-    <p class="text-sm text-center text-base-content/70">
+    <p
+      v-if="allowPublicRegister"
+      class="text-sm text-center text-base-content/70"
+    >
       {{ t('auth.noAccount') }}
       <NuxtLink to="/register" class="link link-primary font-medium">
         {{ t('auth.createOne') }}

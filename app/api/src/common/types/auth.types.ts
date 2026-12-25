@@ -44,6 +44,7 @@ export const AUTH_USER_SELECT = {
   phone: true,
   avatarUrl: true,
   isActive: true,
+  tokenVersion: true,
   role: {
     select: {
       id: true,

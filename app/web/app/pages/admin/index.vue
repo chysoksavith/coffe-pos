@@ -7,6 +7,7 @@ definePageMeta({
 });
 
 const api = useApi();
+const toast = useToast();
 const { user, hasPermission } = useAuth();
 const { t } = useI18n();
 
@@ -59,6 +60,8 @@ async function loadStats() {
     }
 
     await Promise.all(tasks);
+  } catch (err: unknown) {
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     loading.value = false;
   }

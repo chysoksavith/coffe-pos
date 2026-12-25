@@ -1,5 +1,12 @@
 import { Type } from 'class-transformer';
-import { IsBoolean, IsInt, IsOptional, Min, ValidateIf } from 'class-validator';
+import {
+  IsBoolean,
+  IsInt,
+  IsOptional,
+  Max,
+  Min,
+  ValidateIf,
+} from 'class-validator';
 
 export class UpdateBranchProductDto {
   @IsOptional()
@@ -11,6 +18,7 @@ export class UpdateBranchProductDto {
   @Type(() => Number)
   @IsInt()
   @Min(0)
+  @Max(100_000_000)
   priceCentsOverride?: number | null;
 
   @IsOptional()

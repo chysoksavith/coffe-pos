@@ -1,13 +1,18 @@
 <script setup lang="ts">
+const { user } = useAuth();
 const { branches, activeBranch, loadBranches, setActiveBranch } =
   useActiveBranch();
 const { t } = useI18n();
 
-onMounted(() => {
-  if (branches.value.length === 0) {
-    void loadBranches();
-  }
-});
+watch(
+  () => user.value?.id,
+  (userId) => {
+    if (userId) {
+      void loadBranches();
+    }
+  },
+  { immediate: true },
+);
 
 /** Closes the focus dropdown after selecting a branch. */
 function handleSelect(branchId: string) {

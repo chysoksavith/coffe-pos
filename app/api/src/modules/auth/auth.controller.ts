@@ -53,7 +53,7 @@ export class AuthController {
     return sendSuccess(user, 'Current user fetched');
   }
 
-  /** Updates the authenticated user's password. */
+  /** Updates the authenticated user's password and revokes prior sessions. */
   @Patch('password')
   @UseGuards(JwtAuthGuard)
   @RateLimit({ limit: 5, ttlMs: 60_000 })
@@ -65,9 +65,19 @@ export class AuthController {
     return sendSuccess(result, 'Password updated successfully');
   }
 
+  /** Revokes active JWT sessions for the authenticated account. */
+  @Post('logout')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async logout(@CurrentUser() user: AuthenticatedUser) {
+    const result = await this.authService.logout(user);
+    return sendSuccess(result, 'Logged out successfully');
+  }
+
   /** Ends an active impersonation session and restores the original admin session. */
   @Post('impersonate/exit')
   @UseGuards(JwtAuthGuard)
+  @RateLimit(RATE_LIMITS.STRICT)
   @HttpCode(HttpStatus.OK)
   async exitImpersonation(@CurrentUser() user: AuthenticatedUser) {
     const result = await this.authService.exitImpersonation(user);
@@ -78,6 +88,7 @@ export class AuthController {
   @Post('impersonate/:userId')
   @UseGuards(JwtAuthGuard, PermissionsGuard)
   @RequirePermissions('user:manage')
+  @RateLimit(RATE_LIMITS.STRICT)
   @HttpCode(HttpStatus.OK)
   async impersonate(
     @Param('userId') userId: string,

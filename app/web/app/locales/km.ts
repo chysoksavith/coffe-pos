@@ -38,6 +38,9 @@ export const km = {
     actions: 'សកម្មភាព',
     rateLimited: 'សំណើច្រើនពេក សូមព្យាយាមម្តងទៀតពេលក្រោយ។',
     rateLimitedWithRetry: 'សំណើច្រើនពេក សូមព្យាយាមម្តងទៀតក្នុង {seconds} វិនាទី។',
+    requestFailed: 'សំណើបរាជ័យ។ សូមព្យាយាមម្តងទៀត។',
+    uploadFailed: 'ការបង្ហោះបរាជ័យ',
+    uploadNetworkError: 'មានបញ្ហាបណ្តាញពេលបង្ហោះឯកសារ',
   },
   home: {
     subtitle: 'ប្រព័ន្ធលក់កាហ្វេ (POS)',
@@ -47,6 +50,7 @@ export const km = {
     connected: 'បានភ្ជាប់',
     disconnected: 'មិនបានភ្ជាប់',
     checkHealth: 'ពិនិត្យការតភ្ជាប់',
+    apiUnreachable: 'មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេ API បានទេ',
   },
   auth: {
     signIn: 'ចូលប្រព័ន្ធ',
@@ -82,6 +86,7 @@ export const km = {
     impersonatingBanner: 'កំពុងប្រើប្រាស់ជា {name} ({role})',
     impersonatedSuccess: 'បានចូលប្រើជា {name}',
     returnedToAdmin: 'បានត្រឡប់ទៅគណនី Admin វិញ',
+    returnToAdminFailed: 'មិនអាចត្រឡប់ទៅគណនី Admin បានទេ',
   },
   admin: {
     console: 'ផ្ទាំងគ្រប់គ្រង POS',

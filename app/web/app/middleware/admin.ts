@@ -1,6 +1,6 @@
-/** Protects admin routes by requiring authentication and admin read permissions. */
-export default defineNuxtRouteMiddleware(async () => {
-  const { token, user, fetchMe, hasPermission } = useAuth();
+/** Protects admin routes by requiring authentication, admin access, and optional per-route permissions. */
+export default defineNuxtRouteMiddleware(async (to) => {
+  const { token, user, isAdmin, fetchMe, hasPermission } = useAuth();
 
   if (!token.value) {
     return navigateTo('/login');
@@ -14,12 +14,21 @@ export default defineNuxtRouteMiddleware(async () => {
     return navigateTo('/login');
   }
 
-  if (
-    user.value.role?.name !== 'super-admin' &&
-    !hasPermission('branch:read') &&
-    !hasPermission('user:read') &&
-    !hasPermission('role:read')
-  ) {
+  if (!isAdmin.value) {
     return navigateTo('/');
+  }
+
+  const requiredPermission = to.meta.permission as
+    | string
+    | string[]
+    | undefined;
+  if (requiredPermission) {
+    const keys = Array.isArray(requiredPermission)
+      ? requiredPermission
+      : [requiredPermission];
+    const hasAll = keys.every((key) => hasPermission(key));
+    if (!hasAll) {
+      return navigateTo('/admin', { replace: true });
+    }
   }
 });

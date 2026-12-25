@@ -5,6 +5,7 @@ import type { ApiResponse, PermissionGroup, RoleItem } from '~/types/auth';
 definePageMeta({
   layout: 'admin',
   middleware: 'admin',
+  permission: 'role:manage',
 });
 
 const route = useRoute();
@@ -29,8 +30,7 @@ async function loadData() {
     role.value = roleRes.data;
     permissionGroups.value = permsRes.data;
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Role not found');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
     await navigateTo('/admin/roles');
   } finally {
     loading.value = false;
@@ -53,8 +53,7 @@ async function handleUpdate(payload: RoleFormPayload) {
     toast.success(t('admin.roleUpdated'));
     await navigateTo('/admin/roles');
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to update role');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     saving.value = false;
   }

@@ -108,14 +108,14 @@ function uploadWithProgress(file: File): Promise<string> {
           progress.value = 100;
           resolve(parsed.data.url);
         } else {
-          reject(new Error(parsed.message ?? 'Upload failed'));
+          reject(new Error(parsed.message ?? t('common.uploadFailed')));
         }
       } catch {
-        reject(new Error('Upload failed'));
+        reject(new Error(t('common.uploadFailed')));
       }
     };
 
-    xhr.onerror = () => reject(new Error('Network error during upload'));
+    xhr.onerror = () => reject(new Error(t('common.uploadNetworkError')));
 
     const formData = new FormData();
     formData.append('file', file);
@@ -153,7 +153,7 @@ async function processFile(file: File) {
     emit('uploaded', uploadedUrl);
   } catch (err: unknown) {
     const error = err as Error;
-    localError.value = error?.message || 'Upload failed';
+    localError.value = error?.message || t('common.uploadFailed');
   } finally {
     uploading.value = false;
   }

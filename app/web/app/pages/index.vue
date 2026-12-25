@@ -2,7 +2,7 @@
 definePageMeta({
   middleware: [
     async () => {
-      const { token, user, isAdmin, fetchMe } = useAuth();
+      const { token, user, fetchMe } = useAuth();
       if (!token.value) {
         return navigateTo('/login', { replace: true });
       }
@@ -11,9 +11,6 @@ definePageMeta({
       }
       if (!user.value) {
         return navigateTo('/login', { replace: true });
-      }
-      if (isAdmin.value) {
-        return navigateTo('/admin', { replace: true });
       }
     },
   ],
@@ -44,7 +41,7 @@ async function checkHealth() {
     health.value = res.data;
   } catch {
     health.value = { status: 'offline', database: 'disconnected' };
-    toast.error('Unable to reach API server');
+    toast.error(t('home.apiUnreachable'));
   } finally {
     checking.value = false;
   }
@@ -79,6 +76,7 @@ onMounted(() => {
           </div>
 
           <div class="flex items-center gap-2">
+            <UiThemeSwitcher />
             <UiLanguageSwitcher />
             <AuthUserMenu />
           </div>

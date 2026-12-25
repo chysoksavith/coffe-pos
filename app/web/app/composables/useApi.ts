@@ -1,4 +1,4 @@
-/** Returns an API fetch client that attaches auth tokens and notifies on rate limits. */
+/** Returns an API fetch client that attaches auth tokens and handles 401/429 responses. */
 export const useApi = () => {
   const config = useRuntimeConfig();
   const token = useCookie<string | null>('coffe_pos_token');
@@ -15,8 +15,29 @@ export const useApi = () => {
       headers.set('Authorization', `Bearer ${token.value}`);
       options.headers = headers;
     },
-    onResponseError({ response }) {
-      if (!import.meta.client || response.status !== 429) {
+    onResponseError({ request, response }) {
+      if (!import.meta.client) {
+        return;
+      }
+
+      if (response.status === 401) {
+        const url = typeof request === 'string' ? request : request.url;
+        const isAuthEndpoint =
+          url.includes('/auth/login') ||
+          url.includes('/auth/register') ||
+          url.includes('/auth/password') ||
+          url.includes('/auth/logout');
+        if (!isAuthEndpoint) {
+          token.value = null;
+          useState('auth_user').value = null;
+          useState('active_branches').value = [];
+          useCookie<string | null>('coffe_pos_branch_id').value = null;
+          void navigateTo('/login');
+        }
+        return;
+      }
+
+      if (response.status !== 429) {
         return;
       }
 

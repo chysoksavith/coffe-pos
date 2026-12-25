@@ -5,6 +5,7 @@ import type { ModifierGroupItem } from '~/types/menu';
 definePageMeta({
   layout: 'admin',
   middleware: 'admin',
+  permission: 'menu:manage',
 });
 
 const route = useRoute();
@@ -25,8 +26,7 @@ async function loadGroup() {
     );
     group.value = res.data;
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Modifier group not found');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
     await navigateTo('/admin/modifiers');
   } finally {
     loading.value = false;
@@ -44,8 +44,7 @@ async function handleUpdate(payload: Record<string, unknown>) {
     toast.success(t('menu.modifierUpdated'));
     await navigateTo('/admin/modifiers');
   } catch (err: unknown) {
-    const error = err as { data?: { message?: string } };
-    toast.error(error?.data?.message ?? 'Failed to update modifier group');
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     submitting.value = false;
   }

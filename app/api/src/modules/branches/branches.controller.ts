@@ -73,7 +73,7 @@ export class BranchesController {
 
   /** Updates per-branch availability, stock flag, or price override for a product. */
   @Patch(':branchId/products/:productId')
-  @RequirePermissions('menu:manage')
+  @RequirePermissions('branch_menu:manage')
   async updateBranchProduct(
     @Param('branchId') branchId: string,
     @Param('productId') productId: string,
