@@ -1,4 +1,24 @@
 <script setup lang="ts">
+definePageMeta({
+  middleware: [
+    async () => {
+      const { token, user, isAdmin, fetchMe } = useAuth();
+      if (!token.value) {
+        return navigateTo('/login', { replace: true });
+      }
+      if (!user.value) {
+        await fetchMe();
+      }
+      if (!user.value) {
+        return navigateTo('/login', { replace: true });
+      }
+      if (isAdmin.value) {
+        return navigateTo('/admin', { replace: true });
+      }
+    },
+  ],
+});
+
 interface HealthResponse {
   success: boolean;
   message: string;
@@ -10,7 +30,7 @@ interface HealthResponse {
 
 const api = useApi();
 const toast = useToast();
-const { user, isAdmin, token, fetchMe } = useAuth();
+const { user, isAdmin } = useAuth();
 const { t } = useI18n();
 
 const checking = ref(false);
@@ -30,11 +50,8 @@ async function checkHealth() {
   }
 }
 
-onMounted(async () => {
-  if (token.value && !user.value) {
-    await fetchMe();
-  }
-  await checkHealth();
+onMounted(() => {
+  void checkHealth();
 });
 </script>
 

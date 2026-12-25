@@ -23,7 +23,7 @@ description: >-
    - Verify: `pnpm --dir app/api build && pnpm --dir app/api lint && pnpm --dir app/api test`.
 4. **Frontend (`app/web/app/`):**
    - Use `useApi()` and keep active branch context explicit in POS & admin flows.
-   - Use Tailwind v4 + DaisyUI v5 light theme + Font Awesome, reusing shared `components/ui/` and `components/form/` primitives.
+   - Use Tailwind v4 + DaisyUI v5 light theme + Font Awesome, reusing shared `components/ui/` and `components/form/` primitives. Keep dashboard pages and CRUD forms full width (`w-full`, never `max-w-*`), and always use `<UiConfirmModal>` instead of browser `confirm()`/`alert()`.
    - Translate all visible labels in `locales/en.ts` and `locales/km.ts` via `useI18n()` (`t(...)`).
    - Verify: `pnpm --dir app/web build`.
 5. **Sync Second Brain:** Update `vault/File-Map.md` / `vault/20-POS-Domain-Model.md` when adding models or endpoints, then run `python3 scripts/validate_vault.py`.

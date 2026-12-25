@@ -28,6 +28,20 @@ const newUser = reactive({
   roleId: '',
 });
 
+const roleFilterOptions = computed(() => [
+  { label: t('admin.allRoles'), value: '' },
+  ...roles.value.map((role) => ({ label: role.label, value: role.id })),
+]);
+
+const roleModalOptions = computed(() => [
+  { label: t('common.default'), value: '' },
+  ...roles.value.map((role) => ({ label: role.label, value: role.id })),
+]);
+
+const roleInlineOptions = computed(() =>
+  roles.value.map((role) => ({ label: role.label, value: role.id })),
+);
+
 /** Loads staff users and available roles from the API. */
 async function loadData() {
   loading.value = true;
@@ -152,17 +166,16 @@ onMounted(() => {
         :placeholder="t('admin.searchUsersPlaceholder')"
         class="input input-sm flex-1 min-w-[200px]"
       />
-      <select
-        v-if="roles.length > 0"
-        v-model="selectedRoleId"
-        class="select select-sm w-44"
-        @change="loadData"
-      >
-        <option value="">{{ t('admin.allRoles') }}</option>
-        <option v-for="role in roles" :key="role.id" :value="role.id">
-          {{ role.label }}
-        </option>
-      </select>
+      <div v-if="roles.length > 0" class="w-48">
+        <FormSelect
+          v-model="selectedRoleId"
+          :options="roleFilterOptions"
+          :placeholder="t('admin.allRoles')"
+          size="sm"
+          clearable
+          @update:model-value="loadData"
+        />
+      </div>
       <UiButton type="submit" size="sm" variant="neutral" class="rounded-xl">
         <i class="fa-solid fa-magnifying-glass text-xs" />
         <span>{{ t('common.search') }}</span>
@@ -171,7 +184,7 @@ onMounted(() => {
 
     <!-- Table -->
     <div
-      class="rounded-2xl bg-base-100 border border-base-300/80 overflow-x-auto"
+      class="rounded-2xl bg-base-100 border border-base-300/80 overflow-x-auto lg:overflow-visible"
     >
       <table class="table table-sm">
         <thead>
@@ -203,22 +216,20 @@ onMounted(() => {
               </div>
             </td>
             <td class="text-base-content/80">{{ item.email }}</td>
-            <td>
-              <select
+            <td class="min-w-44">
+              <FormSelect
                 v-if="canManageUsers && roles.length > 0"
-                :value="item.role.id"
-                class="select select-xs w-40"
-                @change="
-                  handleRoleChange(
-                    item,
-                    ($event.target as HTMLSelectElement).value,
-                  )
+                :model-value="item.role.id"
+                :options="roleInlineOptions"
+                size="xs"
+                @update:model-value="
+                  (val) => {
+                    if (val && typeof val === 'string') {
+                      handleRoleChange(item, val);
+                    }
+                  }
                 "
-              >
-                <option v-for="role in roles" :key="role.id" :value="role.id">
-                  {{ role.label }}
-                </option>
-              </select>
+              />
               <span v-else class="badge badge-sm badge-ghost">
                 {{ item.role.label }}
               </span>
@@ -280,14 +291,14 @@ onMounted(() => {
             password-toggle
             required
           />
-          <FormField v-if="roles.length > 0" :label="t('admin.yourRole')">
-            <select v-model="newUser.roleId" class="select w-full">
-              <option value="">{{ t('common.default') }}</option>
-              <option v-for="role in roles" :key="role.id" :value="role.id">
-                {{ role.label }}
-              </option>
-            </select>
-          </FormField>
+          <FormSelect
+            v-if="roles.length > 0"
+            v-model="newUser.roleId"
+            :label="t('admin.yourRole')"
+            :options="roleModalOptions"
+            :placeholder="t('common.default')"
+            clearable
+          />
 
           <div class="modal-action mt-4">
             <UiButton

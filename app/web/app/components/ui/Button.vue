@@ -15,6 +15,26 @@ type ButtonVariant =
 
 type ButtonSize = 'xs' | 'sm' | 'md' | 'lg';
 
+const VARIANT_CLASSES: Record<ButtonVariant, string> = {
+  primary: 'btn-primary',
+  secondary: 'btn-secondary',
+  accent: 'btn-accent',
+  neutral: 'btn-neutral',
+  info: 'btn-info',
+  success: 'btn-success',
+  warning: 'btn-warning',
+  error: 'btn-error text-error-content',
+  ghost: 'btn-ghost',
+  link: 'btn-link',
+};
+
+const SIZE_CLASSES: Record<ButtonSize, string> = {
+  xs: 'btn-xs',
+  sm: 'btn-sm',
+  md: '',
+  lg: 'btn-lg',
+};
+
 defineOptions({ inheritAttrs: false });
 
 const props = withDefaults(
@@ -49,8 +69,8 @@ const isDisabled = computed(() => props.disabled || props.loading);
     :disabled="to ? undefined : isDisabled"
     class="btn gap-2"
     :class="[
-      `btn-${variant}`,
-      size !== 'md' ? `btn-${size}` : '',
+      VARIANT_CLASSES[variant],
+      SIZE_CLASSES[size],
       {
         'btn-outline': outline,
         'btn-block': block,

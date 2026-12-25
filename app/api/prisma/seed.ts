@@ -85,49 +85,44 @@ async function main() {
   const adminEmail = (process.env.SEED_ADMIN_EMAIL ?? 'admin@coffepos.local')
     .trim()
     .toLowerCase();
-  const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? 'Admin123!';
-  const existingAdmin = await prisma.user.findUnique({
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? '123';
+  const passwordHash = await argon2.hash(adminPassword);
+
+  await prisma.user.upsert({
     where: { email: adminEmail },
-    select: { id: true },
+    update: { passwordHash, roleId: adminRole.id, isActive: true },
+    create: {
+      email: adminEmail,
+      name: 'Coffe POS Admin',
+      passwordHash,
+      roleId: adminRole.id,
+      isActive: true,
+    },
   });
 
-  if (!existingAdmin) {
-    const passwordHash = await argon2.hash(adminPassword);
-    await prisma.user.create({
-      data: {
-        email: adminEmail,
-        name: 'Coffe POS Admin',
-        passwordHash,
-        roleId: adminRole.id,
-        isActive: true,
-      },
-    });
-  }
-
   const superAdminEmail = (
-    process.env.SEED_SUPER_ADMIN_EMAIL ?? 'superadmin@coffepos.local'
+    process.env.SEED_SUPER_ADMIN_EMAIL ?? 'superadmin@superadmin.com'
   )
     .trim()
     .toLowerCase();
-  const superAdminPassword =
-    process.env.SEED_SUPER_ADMIN_PASSWORD ?? 'SuperAdmin123!';
-  const existingSuperAdmin = await prisma.user.findUnique({
-    where: { email: superAdminEmail },
-    select: { id: true },
+  const superAdminPassword = process.env.SEED_SUPER_ADMIN_PASSWORD ?? '123';
+  const superAdminPasswordHash = await argon2.hash(superAdminPassword);
+
+  await prisma.user.deleteMany({
+    where: { email: 'superadmin@coffepos.local' },
   });
 
-  if (!existingSuperAdmin) {
-    const superAdminPasswordHash = await argon2.hash(superAdminPassword);
-    await prisma.user.create({
-      data: {
-        email: superAdminEmail,
-        name: 'Super Admin',
-        passwordHash: superAdminPasswordHash,
-        roleId: superAdminRole.id,
-        isActive: true,
-      },
-    });
-  }
+  await prisma.user.upsert({
+    where: { email: superAdminEmail },
+    update: { passwordHash: superAdminPasswordHash, roleId: superAdminRole.id, isActive: true },
+    create: {
+      email: superAdminEmail,
+      name: 'Super Admin',
+      passwordHash: superAdminPasswordHash,
+      roleId: superAdminRole.id,
+      isActive: true,
+    },
+  });
 
   console.log(
     `Seeded ${PERMISSIONS.length} permissions, 5 system roles (super-admin, admin, branch-manager, cashier, barista), and admin users (${adminEmail}, ${superAdminEmail}).`,

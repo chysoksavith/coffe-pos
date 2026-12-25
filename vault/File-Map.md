@@ -28,8 +28,8 @@ Check this map before globbing `app/api/` or `app/web/`.
 | :--- | :--- |
 | Root app, config & CSS | `app/web/app/app.vue`, `app/web/nuxt.config.ts`, `app/web/app/assets/css/main.css` |
 | Layouts | `app/web/app/layouts/default.vue`, `app/web/app/layouts/admin.vue` |
-| Auth & POS pages | `app/web/app/pages/index.vue`, `app/web/app/pages/login.vue`, `app/web/app/pages/register.vue`, `app/web/app/pages/admin/index.vue`, `app/web/app/pages/admin/users.vue`, `app/web/app/pages/admin/roles.vue` |
-| Auth & Admin components | `app/web/app/components/auth/AuthCard.vue`, `app/web/app/components/auth/UserMenu.vue`, `app/web/app/components/admin/Sidebar.vue` |
-| Reusable UI & form components | `app/web/app/components/ui/ToastContainer.vue`, `app/web/app/components/ui/Button.vue`, `app/web/app/components/ui/LanguageSwitcher.vue`, `app/web/app/components/ui/SidebarTooltip.vue`, `app/web/app/components/form/Field.vue`, `app/web/app/components/form/Input.vue`, `app/web/app/components/form/Checkbox.vue` |
+| Auth & POS pages | `app/web/app/pages/index.vue`, `app/web/app/pages/login.vue`, `app/web/app/pages/register.vue`, `app/web/app/pages/admin/index.vue`, `app/web/app/pages/admin/users.vue`, `app/web/app/pages/admin/roles/index.vue`, `app/web/app/pages/admin/roles/create.vue`, `app/web/app/pages/admin/roles/[id].vue` |
+| Auth & Admin components | `app/web/app/components/auth/AuthCard.vue`, `app/web/app/components/auth/UserMenu.vue`, `app/web/app/components/admin/Sidebar.vue`, `app/web/app/components/admin/RoleForm.vue` |
+| Reusable UI & form components | `app/web/app/components/ui/ToastContainer.vue`, `app/web/app/components/ui/Button.vue`, `app/web/app/components/ui/ConfirmModal.vue`, `app/web/app/components/ui/LanguageSwitcher.vue`, `app/web/app/components/ui/SidebarTooltip.vue`, `app/web/app/components/form/Field.vue`, `app/web/app/components/form/Input.vue`, `app/web/app/components/form/Checkbox.vue`, `app/web/app/components/form/Select.vue` |
 | Composables & middleware | `app/web/app/composables/useApi.ts`, `app/web/app/composables/useAuth.ts`, `app/web/app/composables/useToast.ts`, `app/web/app/composables/useI18n.ts`, `app/web/app/composables/useSidebarTooltip.ts`, `app/web/app/middleware/admin.ts`, `app/web/app/types/auth.ts` |
 | Locales | `app/web/app/locales/en.ts`, `app/web/app/locales/km.ts` |

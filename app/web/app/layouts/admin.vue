@@ -54,7 +54,10 @@ const currentSectionTitle = computed(() => {
     if (item.to === route.path) {
       return item.label;
     }
-    const childMatch = item.children?.find((child) => child.to === route.path);
+    const childMatch = item.children?.find(
+      (child) =>
+        child.to === route.path || route.path.startsWith(`${child.to}/`),
+    );
     if (childMatch) {
       return childMatch.label;
     }

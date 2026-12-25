@@ -42,9 +42,20 @@ const { activeTooltip, showTooltip, hideTooltip } = useSidebarTooltip(
 );
 const openGroups = ref<Record<string, boolean>>({});
 
+/** Returns true if a nav path matches the active route or a nested child route. */
+function isPathActive(targetPath: string): boolean {
+  if (targetPath === '/admin') {
+    return props.activePath === '/admin';
+  }
+  return (
+    props.activePath === targetPath ||
+    props.activePath.startsWith(`${targetPath}/`)
+  );
+}
+
 /** Returns true if any child in the group matches the active route path. */
 function hasActiveChild(item: AdminNavItem): boolean {
-  return Boolean(item.children?.some((child) => child.to === props.activePath));
+  return Boolean(item.children?.some((child) => isPathActive(child.to)));
 }
 
 /** Returns whether a submenu group is currently expanded. */
@@ -193,7 +204,7 @@ watch(
               :to="child.to"
               class="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] transition-colors duration-150 w-full"
               :class="
-                activePath === child.to
+                isPathActive(child.to)
                   ? 'bg-primary text-primary-content font-medium shadow-xs'
                   : 'text-base-content/75 hover:bg-base-200 hover:text-base-content'
               "
@@ -204,7 +215,7 @@ watch(
                 v-if="child.badge !== undefined"
                 class="badge badge-xs"
                 :class="
-                  activePath === child.to ? 'badge-ghost' : 'badge-neutral'
+                  isPathActive(child.to) ? 'badge-ghost' : 'badge-neutral'
                 "
               >
                 {{ child.badge }}

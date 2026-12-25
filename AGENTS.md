@@ -27,6 +27,8 @@ Coordination layer and single source of truth for all AI agents working across `
    - **Money & Order Integrity**: Store monetary values in integer minor units (e.g. `cents` / `khr`) or `Decimal`, never JS floats. Always recompute order totals server-side inside a `prisma.$transaction(...)` when creating orders, payments, voids, or refunds.
 2. **Web (`app/web/`)**:
    - **Light Mode UI**: Keep `data-theme="light"` in `app/web/nuxt.config.ts` and `themes: light --default;` in `app/web/app/assets/css/main.css`.
+   - **Full-Width Dashboard Forms & Pages**: All admin/dashboard pages and CRUD forms in `app/web/` MUST use full width (`w-full`) inside the layout content area — never narrow them with `max-w-*` containers.
+   - **Standard Confirmation Modals**: Never use native browser `confirm()`, `alert()`, or `prompt()` dialogs — always use the reusable `<UiConfirmModal>` component (`app/web/app/components/ui/ConfirmModal.vue`) for delete and destructive confirmations.
    - **Reuse UI & Composables**: Reuse shared UI/form components in `app/web/app/components/ui/` and `app/web/app/components/form/` instead of duplicating raw inputs or buttons. Check `app/web/app/composables/` before creating new helpers.
    - **Bilingual UI (EN / Khmer) & Translation Reuse**: Use `useI18n()` (`t(...)`) for all UI text in `app/web/`—never hardcode visible labels. Reuse existing keys in `app/web/app/locales/en.ts` and `app/web/app/locales/km.ts` (e.g. `common.*`) when a label already exists; only add new keys to both files when needed. Keep `Kantumruy Pro` for Khmer (`html[lang="km"]`).
 3. **Ponytail Simplicity & Anti-Bloat**:

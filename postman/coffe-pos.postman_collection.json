@@ -106,7 +106,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"superadmin@coffepos.local\",\n  \"password\": \"SuperAdmin123!\",\n  \"rememberMe\": true\n}"
+              "raw": "{\n  \"email\": \"superadmin@superadmin.com\",\n  \"password\": \"123\",\n  \"rememberMe\": true\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/auth/login",
