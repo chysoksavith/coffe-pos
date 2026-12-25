@@ -12,6 +12,7 @@ import argon2 from 'argon2';
 import {
   AUTH_USER_SELECT,
   mapPermissions,
+  mapUserBranches,
 } from '../../common/types/auth.types.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
@@ -78,6 +79,7 @@ export class AuthService {
           label: user.role.label,
         },
         permissions: mapPermissions(user.role.permissions),
+        branches: mapUserBranches(user.branches),
       },
     };
   }
@@ -137,6 +139,7 @@ export class AuthService {
           label: user.role.label,
         },
         permissions: mapPermissions(user.role.permissions),
+        branches: mapUserBranches(user.branches),
       },
     };
   }

@@ -3,6 +3,13 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 
 export const PERMISSIONS = [
+  { key: 'branch:read', group: 'branches', description: 'View assigned branches' },
+  { key: 'branch:manage', group: 'branches', description: 'Create, edit, or deactivate branches' },
+  {
+    key: 'branch:manage_all',
+    group: 'branches',
+    description: 'Access and manage all branches across the organization',
+  },
   { key: 'user:read', group: 'users', description: 'View staff and user accounts' },
   {
     key: 'user:manage',
@@ -14,7 +21,9 @@ export const PERMISSIONS = [
 ] as const;
 
 export const ROLE_PERMISSION_PRESETS: Record<string, readonly string[]> = {
-  'branch-manager': ['user:read'],
+  'branch-manager': ['branch:read', 'user:read'],
+  cashier: ['branch:read'],
+  barista: ['branch:read'],
 };
 
 /** Upserts defined permissions, removes stale ones, and syncs system roles. */

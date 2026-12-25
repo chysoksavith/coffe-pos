@@ -5,6 +5,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -14,6 +15,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from '../../common/guards/permissions.guard.js';
 import type { AuthenticatedUser } from '../../common/types/auth.types.js';
 import { sendList, sendSuccess } from '../../common/utils/api-response.js';
+import { AssignUserBranchesDto } from './dto/assign-user-branches.dto.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { ListUsersQueryDto } from './dto/list-users-query.dto.js';
 import { ResetUserPasswordDto } from './dto/reset-user-password.dto.js';
@@ -27,11 +29,14 @@ import { UsersService } from './users.service.js';
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
-  /** Lists paginated users with optional search, role, and active filters. */
+  /** Lists paginated users scoped to the actor's accessible branches. */
   @Get()
   @RequirePermissions('user:read')
-  async findAll(@Query() query: ListUsersQueryDto) {
-    const result = await this.usersService.listUsers(query);
+  async findAll(
+    @Query() query: ListUsersQueryDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    const result = await this.usersService.listUsers(query, actor);
     return sendList(
       result.items,
       result.total,
@@ -41,27 +46,37 @@ export class UsersController {
     );
   }
 
-  /** Fetches a single user by ID. */
+  /** Fetches a single user by ID after verifying branch access. */
   @Get(':id')
   @RequirePermissions('user:read')
-  async findOne(@Param('id') id: string) {
-    const user = await this.usersService.getUserById(id);
+  async findOne(
+    @Param('id') id: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    const user = await this.usersService.getUserById(id, actor);
     return sendSuccess(user, 'User fetched');
   }
 
-  /** Creates a new staff user account. */
+  /** Creates a new staff user account within the actor's authorized branch(es). */
   @Post()
   @RequirePermissions('user:manage')
-  async create(@Body() dto: CreateUserDto) {
-    const user = await this.usersService.createUser(dto);
+  async create(
+    @Body() dto: CreateUserDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    const user = await this.usersService.createUser(dto, actor);
     return sendSuccess(user, 'User created');
   }
 
-  /** Updates a user's profile details. */
+  /** Updates a user's profile details within the actor's authorized branch(es). */
   @Patch(':id')
   @RequirePermissions('user:manage')
-  async update(@Param('id') id: string, @Body() dto: UpdateUserDto) {
-    const user = await this.usersService.updateUser(id, dto);
+  async update(
+    @Param('id') id: string,
+    @Body() dto: UpdateUserDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    const user = await this.usersService.updateUser(id, dto, actor);
     return sendSuccess(user, 'User updated');
   }
 
@@ -73,7 +88,7 @@ export class UsersController {
     @Body() dto: UpdateUserRoleDto,
     @CurrentUser() actor: AuthenticatedUser,
   ) {
-    const user = await this.usersService.updateUserRole(id, dto, actor.id);
+    const user = await this.usersService.updateUserRole(id, dto, actor);
     return sendSuccess(user, 'User role updated');
   }
 
@@ -85,7 +100,7 @@ export class UsersController {
     @Body() dto: UpdateUserStatusDto,
     @CurrentUser() actor: AuthenticatedUser,
   ) {
-    const user = await this.usersService.updateUserStatus(id, dto, actor.id);
+    const user = await this.usersService.updateUserStatus(id, dto, actor);
     return sendSuccess(user, 'User status updated');
   }
 
@@ -95,8 +110,21 @@ export class UsersController {
   async resetPassword(
     @Param('id') id: string,
     @Body() dto: ResetUserPasswordDto,
+    @CurrentUser() actor: AuthenticatedUser,
   ) {
-    const result = await this.usersService.resetUserPassword(id, dto);
+    const result = await this.usersService.resetUserPassword(id, dto, actor);
     return sendSuccess(result, 'User password reset');
+  }
+
+  /** Assigns one or more branches to the specified staff user. */
+  @Put(':id/branches')
+  @RequirePermissions('user:manage')
+  async assignBranches(
+    @Param('id') id: string,
+    @Body() dto: AssignUserBranchesDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    const user = await this.usersService.assignUserBranches(id, dto, actor);
+    return sendSuccess(user, 'User branches updated');
   }
 }

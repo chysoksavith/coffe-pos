@@ -6,8 +6,17 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import argon2 from 'argon2';
+import type { AuthenticatedUser } from '../../common/types/auth.types.js';
+import {
+  assertAnyBranchAccess,
+  assertBranchAccess,
+  canManageAllBranches,
+  resolveBranchScope,
+  resolveWriteBranchId,
+} from '../../common/utils/branch-access.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { AssignUserBranchesDto } from './dto/assign-user-branches.dto.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { ListUsersQueryDto } from './dto/list-users-query.dto.js';
 import { ResetUserPasswordDto } from './dto/reset-user-password.dto.js';
@@ -32,16 +41,35 @@ const USER_PUBLIC_SELECT = {
       label: true,
     },
   },
+  branches: {
+    orderBy: { isDefault: 'desc' },
+    select: {
+      isDefault: true,
+      branch: {
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          isActive: true,
+        },
+      },
+    },
+  },
 } as const;
 
 @Injectable()
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Returns a paginated list of users filtered by search, roleId, and active status. */
-  async listUsers(query: ListUsersQueryDto) {
+  /** Returns a paginated list of users scoped to the actor's accessible branches. */
+  async listUsers(query: ListUsersQueryDto, actor: AuthenticatedUser) {
     const search = query.search?.trim();
+    const branchScope = resolveBranchScope(actor, query.branchId);
+
     const where: Prisma.UserWhereInput = {
+      ...(branchScope !== undefined
+        ? { branches: { some: { branchId: branchScope } } }
+        : {}),
       ...(search
         ? {
             OR: [
@@ -74,8 +102,8 @@ export class UsersService {
     };
   }
 
-  /** Returns a single user profile by ID. */
-  async getUserById(id: string) {
+  /** Returns a single user profile after verifying the actor's branch access. */
+  async getUserById(id: string, actor: AuthenticatedUser) {
     const user = await this.prisma.user.findUnique({
       where: { id },
       select: USER_PUBLIC_SELECT,
@@ -83,11 +111,17 @@ export class UsersService {
     if (!user) {
       throw new NotFoundException('User not found');
     }
+
+    assertAnyBranchAccess(
+      actor,
+      user.branches.map((ub) => ub.branch.id),
+    );
+
     return user;
   }
 
-  /** Creates a new staff user account with an explicit or default role. */
-  async createUser(dto: CreateUserDto) {
+  /** Creates a new staff user scoped to the actor's authorized branch(es). */
+  async createUser(dto: CreateUserDto, actor: AuthenticatedUser) {
     const email = dto.email.trim().toLowerCase();
 
     const existing = await this.prisma.user.findUnique({
@@ -118,6 +152,27 @@ export class UsersService {
       roleId = defaultRole.id;
     }
 
+    let branchIds = [...new Set(dto.branchIds ?? [])];
+    if (branchIds.length > 0) {
+      for (const branchId of branchIds) {
+        assertBranchAccess(actor, branchId);
+      }
+      const found = await this.prisma.branch.findMany({
+        where: { id: { in: branchIds } },
+        select: { id: true },
+      });
+      if (found.length !== branchIds.length) {
+        throw new BadRequestException('One or more branchIds are invalid');
+      }
+    } else if (!canManageAllBranches(actor)) {
+      branchIds = [resolveWriteBranchId(actor)];
+    }
+
+    const resolvedDefaultId =
+      dto.defaultBranchId && branchIds.includes(dto.defaultBranchId)
+        ? dto.defaultBranchId
+        : (branchIds[0] ?? null);
+
     const passwordHash = await argon2.hash(dto.password);
 
     return this.prisma.user.create({
@@ -128,20 +183,24 @@ export class UsersService {
         passwordHash,
         roleId,
         isActive: dto.isActive ?? true,
+        ...(branchIds.length > 0
+          ? {
+              branches: {
+                create: branchIds.map((branchId) => ({
+                  branchId,
+                  isDefault: branchId === resolvedDefaultId,
+                })),
+              },
+            }
+          : {}),
       },
       select: USER_PUBLIC_SELECT,
     });
   }
 
-  /** Updates a user's profile fields (name, phone, avatarUrl). */
-  async updateUser(id: string, dto: UpdateUserDto) {
-    const existing = await this.prisma.user.findUnique({
-      where: { id },
-      select: { id: true },
-    });
-    if (!existing) {
-      throw new NotFoundException('User not found');
-    }
+  /** Updates a user's profile fields after verifying the actor's branch access. */
+  async updateUser(id: string, dto: UpdateUserDto, actor: AuthenticatedUser) {
+    await this.assertTargetUserInActorBranch(id, actor);
 
     return this.prisma.user.update({
       where: { id },
@@ -156,16 +215,20 @@ export class UsersService {
     });
   }
 
-  /** Updates a user's role while blocking demotion of the last active admin or super-admin. */
+  /** Updates a user's role while enforcing branch isolation and admin safeguards. */
   async updateUserRole(
     targetUserId: string,
     dto: UpdateUserRoleDto,
-    actorUserId: string,
+    actor: AuthenticatedUser,
   ) {
     const [targetUser, targetRole] = await Promise.all([
       this.prisma.user.findUnique({
         where: { id: targetUserId },
-        select: { id: true, role: { select: { name: true } } },
+        select: {
+          id: true,
+          role: { select: { name: true } },
+          branches: { select: { branchId: true } },
+        },
       }),
       this.prisma.role.findUnique({
         where: { id: dto.roleId },
@@ -176,12 +239,16 @@ export class UsersService {
     if (!targetUser) {
       throw new NotFoundException('User not found');
     }
+    assertAnyBranchAccess(
+      actor,
+      targetUser.branches.map((b) => b.branchId),
+    );
     if (!targetRole) {
       throw new NotFoundException('Role not found');
     }
 
     if (
-      targetUserId === actorUserId &&
+      targetUserId === actor.id &&
       (targetUser.role.name === 'admin' ||
         targetUser.role.name === 'super-admin') &&
       targetRole.name !== targetUser.role.name
@@ -203,23 +270,17 @@ export class UsersService {
     });
   }
 
-  /** Enables or disables a user account while blocking self-disable. */
+  /** Enables or disables a user account while enforcing branch access and blocking self-disable. */
   async updateUserStatus(
     targetUserId: string,
     dto: UpdateUserStatusDto,
-    actorUserId: string,
+    actor: AuthenticatedUser,
   ) {
-    if (targetUserId === actorUserId && !dto.isActive) {
+    if (targetUserId === actor.id && !dto.isActive) {
       throw new BadRequestException('Cannot disable your own account');
     }
 
-    const existing = await this.prisma.user.findUnique({
-      where: { id: targetUserId },
-      select: { id: true },
-    });
-    if (!existing) {
-      throw new NotFoundException('User not found');
-    }
+    await this.assertTargetUserInActorBranch(targetUserId, actor);
 
     return this.prisma.user.update({
       where: { id: targetUserId },
@@ -228,15 +289,13 @@ export class UsersService {
     });
   }
 
-  /** Resets a staff member's password as an administrator. */
-  async resetUserPassword(targetUserId: string, dto: ResetUserPasswordDto) {
-    const existing = await this.prisma.user.findUnique({
-      where: { id: targetUserId },
-      select: { id: true },
-    });
-    if (!existing) {
-      throw new NotFoundException('User not found');
-    }
+  /** Resets a staff member's password after verifying the actor's branch access. */
+  async resetUserPassword(
+    targetUserId: string,
+    dto: ResetUserPasswordDto,
+    actor: AuthenticatedUser,
+  ) {
+    await this.assertTargetUserInActorBranch(targetUserId, actor);
 
     const passwordHash = await argon2.hash(dto.newPassword);
     await this.prisma.user.update({
@@ -245,5 +304,75 @@ export class UsersService {
     });
 
     return { id: targetUserId };
+  }
+
+  /** Replaces a user's branch assignments while enforcing actor branch access. */
+  async assignUserBranches(
+    targetUserId: string,
+    dto: AssignUserBranchesDto,
+    actor: AuthenticatedUser,
+  ) {
+    await this.assertTargetUserInActorBranch(targetUserId, actor);
+
+    const branchIds = [...new Set(dto.branchIds)];
+    for (const branchId of branchIds) {
+      assertBranchAccess(actor, branchId);
+    }
+
+    if (branchIds.length > 0) {
+      const found = await this.prisma.branch.findMany({
+        where: { id: { in: branchIds } },
+        select: { id: true },
+      });
+      if (found.length !== branchIds.length) {
+        throw new BadRequestException('One or more branchIds are invalid');
+      }
+    }
+
+    const resolvedDefaultId =
+      dto.defaultBranchId && branchIds.includes(dto.defaultBranchId)
+        ? dto.defaultBranchId
+        : (branchIds[0] ?? null);
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.userBranch.deleteMany({ where: { userId: targetUserId } });
+
+      if (branchIds.length > 0) {
+        await tx.userBranch.createMany({
+          data: branchIds.map((branchId) => ({
+            userId: targetUserId,
+            branchId,
+            isDefault: branchId === resolvedDefaultId,
+          })),
+        });
+      }
+
+      return tx.user.findUniqueOrThrow({
+        where: { id: targetUserId },
+        select: USER_PUBLIC_SELECT,
+      });
+    });
+  }
+
+  /** Ensures the target user exists and belongs to at least one of the actor's branches. */
+  private async assertTargetUserInActorBranch(
+    targetUserId: string,
+    actor: AuthenticatedUser,
+  ) {
+    const existing = await this.prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: {
+        id: true,
+        branches: { select: { branchId: true } },
+      },
+    });
+    if (!existing) {
+      throw new NotFoundException('User not found');
+    }
+
+    assertAnyBranchAccess(
+      actor,
+      existing.branches.map((b) => b.branchId),
+    );
   }
 }

@@ -10,6 +10,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import {
   AUTH_USER_SELECT,
   mapPermissions,
+  mapUserBranches,
   type AuthenticatedRequest,
 } from '../types/auth.types.js';
 
@@ -66,6 +67,7 @@ export class JwtAuthGuard implements CanActivate {
         label: user.role.label,
       },
       permissions: mapPermissions(user.role.permissions),
+      branches: mapUserBranches(user.branches),
     };
 
     return true;

@@ -22,7 +22,43 @@ model User {
   roleId String
   role   Role   @relation(fields: [roleId], references: [id])
 
+  branches UserBranch[]
+
   @@index([roleId])
+}
+
+model Branch {
+  id              String   @id @default(cuid())
+  code            String   @unique
+  name            String
+  address         String?
+  phone           String?
+  timezone        String   @default("Asia/Phnom_Penh")
+  currency        String   @default("USD")
+  exchangeRateKhr Int      @default(4100)
+  taxRateBps      Int      @default(0)
+  receiptHeader   String?
+  receiptFooter   String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  users UserBranch[]
+
+  @@index([isActive])
+}
+
+model UserBranch {
+  userId     String
+  branchId   String
+  isDefault  Boolean  @default(false)
+  assignedAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@id([userId, branchId])
+  @@index([branchId])
 }
 
 model Role {

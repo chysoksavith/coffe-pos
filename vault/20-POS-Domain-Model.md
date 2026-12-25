@@ -10,8 +10,9 @@ Back to [[00-Index]]
 
 ## Current Implemented Schema (`app/api/prisma/schema.prisma`)
 - `User` — Staff/admin accounts (`email`, `passwordHash`, `name`, `phone`, `avatarUrl`, `isActive`, `lastLoginAt`, `roleId`).
-- `Role`, `Permission`, `RolePermission` — RBAC foundation seeded with 5 POS system roles (`super-admin`, `admin`, `branch-manager`, `cashier`, `barista`) and permissions strictly matching implemented modules (`user:read`, `user:manage`, `role:read`, `role:manage` in `app/api/prisma/seed.ts`, `app/api/prisma/seed-permissions.ts`).
-- Implemented API modules: `AuthModule` (`/auth/login`, `/auth/register`, `/auth/me`, `/auth/password`), `RolesModule` (`/roles`, `/permissions`), `UsersModule` (`/users`, staff creation, profile, role, status, password reset).
+- `Role`, `Permission`, `RolePermission` — RBAC foundation seeded with 5 POS system roles (`super-admin`, `admin`, `branch-manager`, `cashier`, `barista`) and permissions strictly matching implemented modules (`branch:read`, `branch:manage`, `branch:manage_all`, `user:read`, `user:manage`, `role:read`, `role:manage` in `app/api/prisma/seed.ts`, `app/api/prisma/seed-permissions.ts`).
+- `Branch` & `UserBranch` — Multi-branch core (`code`, `name`, `address`, `phone`, `timezone`, `currency`, `exchangeRateKhr`, `taxRateBps`, `receiptHeader`, `receiptFooter`, `isActive`) and many-to-many staff assignment (`isDefault`), seeded with default branch `HQ-01`.
+- Implemented API modules: `AuthModule` (`/auth/login`, `/auth/register`, `/auth/me`, `/auth/password`), `BranchesModule` (`/branches/my`, `/branches`, `/branches/:id`), `RolesModule` (`/roles`, `/permissions`), `UsersModule` (`/users`, staff creation, profile, role, status, password reset, `PUT /users/:id/branches`).
 
 ## Target Multi-Branch Coffee POS Entities (Planned)
 1. **Branches & Staff Assignment**

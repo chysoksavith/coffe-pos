@@ -1,4 +1,5 @@
 import {
+  IsArray,
   IsBoolean,
   IsEmail,
   IsNotEmpty,
@@ -32,6 +33,15 @@ export class CreateUserDto {
   @IsString()
   @IsNotEmpty()
   roleId?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  branchIds?: string[];
+
+  @IsOptional()
+  @IsString()
+  defaultBranchId?: string;
 
   @IsOptional()
   @IsBoolean()

@@ -88,7 +88,7 @@ async function main() {
   const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? '123';
   const passwordHash = await argon2.hash(adminPassword);
 
-  await prisma.user.upsert({
+  const adminUser = await prisma.user.upsert({
     where: { email: adminEmail },
     update: { passwordHash, roleId: adminRole.id, isActive: true },
     create: {
@@ -112,7 +112,7 @@ async function main() {
     where: { email: 'superadmin@coffepos.local' },
   });
 
-  await prisma.user.upsert({
+  const superAdminUser = await prisma.user.upsert({
     where: { email: superAdminEmail },
     update: { passwordHash: superAdminPasswordHash, roleId: superAdminRole.id, isActive: true },
     create: {
@@ -124,8 +124,31 @@ async function main() {
     },
   });
 
+  const mainBranch = await prisma.branch.upsert({
+    where: { code: 'HQ-01' },
+    update: {},
+    create: {
+      code: 'HQ-01',
+      name: 'Main Branch',
+      address: 'Phnom Penh, Cambodia',
+      timezone: 'Asia/Phnom_Penh',
+      currency: 'USD',
+      exchangeRateKhr: 4100,
+      taxRateBps: 0,
+      isActive: true,
+    },
+  });
+
+  await prisma.userBranch.createMany({
+    data: [
+      { userId: adminUser.id, branchId: mainBranch.id, isDefault: true },
+      { userId: superAdminUser.id, branchId: mainBranch.id, isDefault: true },
+    ],
+    skipDuplicates: true,
+  });
+
   console.log(
-    `Seeded ${PERMISSIONS.length} permissions, 5 system roles (super-admin, admin, branch-manager, cashier, barista), and admin users (${adminEmail}, ${superAdminEmail}).`,
+    `Seeded ${PERMISSIONS.length} permissions, 5 system roles, default branch (${mainBranch.code}), and admin users (${adminEmail}, ${superAdminEmail}).`,
   );
 }
 

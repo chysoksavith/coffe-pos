@@ -6,6 +6,14 @@ export interface AuthRoleSummary {
   label: string;
 }
 
+export interface AuthBranchSummary {
+  id: string;
+  code: string;
+  name: string;
+  isDefault: boolean;
+  isActive: boolean;
+}
+
 export interface AuthenticatedUser {
   id: string;
   email: string;
@@ -15,6 +23,7 @@ export interface AuthenticatedUser {
   isActive: boolean;
   role: AuthRoleSummary;
   permissions: string[];
+  branches: AuthBranchSummary[];
 }
 
 export interface AuthenticatedRequest extends Request {
@@ -44,6 +53,20 @@ export const AUTH_USER_SELECT = {
       },
     },
   },
+  branches: {
+    orderBy: { isDefault: 'desc' },
+    select: {
+      isDefault: true,
+      branch: {
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          isActive: true,
+        },
+      },
+    },
+  },
 } as const;
 
 /** Flattens nested RolePermission rows into a list of permission keys. */
@@ -51,4 +74,20 @@ export function mapPermissions(
   rolePermissions: ReadonlyArray<{ permission: { key: string } }>,
 ): string[] {
   return rolePermissions.map((rp) => rp.permission.key);
+}
+
+/** Flattens nested UserBranch rows into clean branch summary objects. */
+export function mapUserBranches(
+  userBranches?: ReadonlyArray<{
+    isDefault: boolean;
+    branch: { id: string; code: string; name: string; isActive: boolean };
+  }>,
+): AuthBranchSummary[] {
+  return (userBranches ?? []).map((ub) => ({
+    id: ub.branch.id,
+    code: ub.branch.code,
+    name: ub.branch.name,
+    isDefault: ub.isDefault,
+    isActive: ub.branch.isActive,
+  }));
 }
