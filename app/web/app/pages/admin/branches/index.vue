@@ -112,25 +112,11 @@ onMounted(() => {
     <div
       class="flex flex-wrap items-center gap-3 rounded-2xl bg-base-100 border border-base-300/80 p-3.5"
     >
-      <div class="relative flex-1 min-w-[220px]">
-        <i
-          class="fa-solid fa-magnifying-glass text-xs text-base-content/45 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-        />
-        <input
+      <div class="flex-1 min-w-[220px]">
+        <FormSearchInput
           v-model="search"
-          type="text"
           :placeholder="t('admin.searchBranchesPlaceholder')"
-          class="input input-sm w-full pl-8 pr-8"
         />
-        <button
-          v-if="search"
-          type="button"
-          :aria-label="t('common.clearSelection')"
-          class="absolute right-2.5 top-1/2 -translate-y-1/2 text-base-content/45 hover:text-base-content transition-colors cursor-pointer"
-          @click="search = ''"
-        >
-          <i class="fa-solid fa-xmark text-xs" />
-        </button>
       </div>
       <div class="w-44">
         <FormSelect

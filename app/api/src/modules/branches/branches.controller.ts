@@ -15,15 +15,21 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from '../../common/guards/permissions.guard.js';
 import type { AuthenticatedUser } from '../../common/types/auth.types.js';
 import { sendList, sendSuccess } from '../../common/utils/api-response.js';
+import { BranchMenuService } from './branch-menu.service.js';
 import { BranchesService } from './branches.service.js';
+import { BranchMenuQueryDto } from './dto/branch-menu-query.dto.js';
 import { CreateBranchDto } from './dto/create-branch.dto.js';
 import { ListBranchesQueryDto } from './dto/list-branches-query.dto.js';
+import { UpdateBranchProductDto } from './dto/update-branch-product.dto.js';
 import { UpdateBranchDto } from './dto/update-branch.dto.js';
 
 @Controller('branches')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class BranchesController {
-  constructor(private readonly branchesService: BranchesService) {}
+  constructor(
+    private readonly branchesService: BranchesService,
+    private readonly branchMenuService: BranchMenuService,
+  ) {}
 
   /** Returns active branches accessible to the current user for the branch switcher. */
   @Get('my')
@@ -47,6 +53,40 @@ export class BranchesController {
       result.limit,
       'Branches fetched',
     );
+  }
+
+  /** Returns the merged menu catalog and per-branch overrides for a branch. */
+  @Get(':branchId/menu')
+  @RequirePermissions('menu:read')
+  async getBranchMenu(
+    @Param('branchId') branchId: string,
+    @Query() query: BranchMenuQueryDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    const menu = await this.branchMenuService.getBranchMenu(
+      branchId,
+      query,
+      actor,
+    );
+    return sendSuccess(menu, 'Branch menu fetched');
+  }
+
+  /** Updates per-branch availability, stock flag, or price override for a product. */
+  @Patch(':branchId/products/:productId')
+  @RequirePermissions('menu:manage')
+  async updateBranchProduct(
+    @Param('branchId') branchId: string,
+    @Param('productId') productId: string,
+    @Body() dto: UpdateBranchProductDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    const updated = await this.branchMenuService.upsertBranchProduct(
+      branchId,
+      productId,
+      dto,
+      actor,
+    );
+    return sendSuccess(updated, 'Branch product override updated');
   }
 
   /** Fetches a single branch by ID after enforcing branch access. */

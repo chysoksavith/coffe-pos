@@ -10,3 +10,4 @@ dist/
 *.tsbuildinfo
 .DS_Store
 app/api/src/generated/
+app/api/uploads/

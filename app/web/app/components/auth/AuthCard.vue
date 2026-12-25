@@ -51,7 +51,10 @@ const { t } = useI18n();
             <span>{{ t('brand.name') }}</span>
           </NuxtLink>
 
-          <UiLanguageSwitcher />
+          <div class="flex items-center gap-2">
+            <UiThemeSwitcher />
+            <UiLanguageSwitcher />
+          </div>
         </div>
 
         <div class="flex flex-col gap-5 my-auto py-2">

@@ -10,9 +10,10 @@ Back to [[00-Index]]
 
 ## Current Implemented Schema (`app/api/prisma/schema.prisma`)
 - `User` — Staff/admin accounts (`email`, `passwordHash`, `name`, `phone`, `avatarUrl`, `isActive`, `lastLoginAt`, `roleId`).
-- `Role`, `Permission`, `RolePermission` — RBAC foundation seeded with 5 POS system roles (`super-admin`, `admin`, `branch-manager`, `cashier`, `barista`) and permissions strictly matching implemented modules (`branch:read`, `branch:manage`, `branch:manage_all`, `user:read`, `user:manage`, `role:read`, `role:manage` in `app/api/prisma/seed.ts`, `app/api/prisma/seed-permissions.ts`).
-- `Branch` & `UserBranch` — Multi-branch core (`code`, `name`, `address`, `phone`, `timezone`, `currency`, `exchangeRateKhr`, `taxRateBps`, `receiptHeader`, `receiptFooter`, `isActive`) and many-to-many staff assignment (`isDefault`), seeded with default branch `HQ-01`.
-- Implemented API modules: `AuthModule` (`/auth/login`, `/auth/register`, `/auth/me`, `/auth/password`), `BranchesModule` (`/branches/my`, `/branches`, `/branches/:id`), `RolesModule` (`/roles`, `/permissions`), `UsersModule` (`/users`, staff creation, profile, role, status, password reset, `PUT /users/:id/branches`).
+- `Role`, `Permission`, `RolePermission` — RBAC foundation seeded with 5 POS system roles (`super-admin`, `admin`, `branch-manager`, `cashier`, `barista`) and permissions strictly matching implemented modules (`branch:read`, `branch:manage`, `branch:manage_all`, `user:read`, `user:manage`, `role:read`, `role:manage`, `menu:read`, `menu:manage` in `app/api/prisma/seed.ts`, `app/api/prisma/seed-permissions.ts`).
+- `Branch` & `UserBranch` — Multi-branch core (`code`, `name`, `address`, `phone`, `lat`, `lng`, `timezone`, `currency`, `exchangeRateKhr`, `taxRateBps`, `receiptHeader`, `receiptFooter`, `isActive`) and many-to-many staff assignment (`isDefault`), seeded with default branch `HQ-01`.
+- `Category`, `Product`, `ProductVariant`, `ModifierGroup`, `ModifierOption`, `ProductModifierGroup`, `BranchProduct` — Shared bilingual coffee menu catalog (all prices in integer `cents`) with Hot/Iced/Frappe S/M/L variants, Sugar/Ice/Milk/Toppings modifier groups, and per-branch availability/out-of-stock/price overrides (`@@id([branchId, productId])`, `@@index([branchId])`).
+- Implemented API modules: `AuthModule`, `BranchesModule` (including `/branches/:branchId/menu` & `/branches/:branchId/products/:productId`), `CategoriesModule`, `ModifiersModule`, `ProductsModule`, `UploadsModule` (`/uploads/product-image`), `RolesModule`, `UsersModule`.
 
 ## Target Multi-Branch Coffee POS Entities (Planned)
 1. **Branches & Staff Assignment**

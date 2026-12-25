@@ -18,12 +18,22 @@ export const PERMISSIONS = [
   },
   { key: 'role:read', group: 'roles', description: 'View roles and permissions' },
   { key: 'role:manage', group: 'roles', description: 'Create, edit, or delete roles' },
+  {
+    key: 'menu:read',
+    group: 'menu',
+    description: 'View menu categories, products, modifiers, and branch menus',
+  },
+  {
+    key: 'menu:manage',
+    group: 'menu',
+    description: 'Create, edit, or delete menu catalog items and branch menu overrides',
+  },
 ] as const;
 
 export const ROLE_PERMISSION_PRESETS: Record<string, readonly string[]> = {
-  'branch-manager': ['branch:read', 'user:read'],
-  cashier: ['branch:read'],
-  barista: ['branch:read'],
+  'branch-manager': ['branch:read', 'user:read', 'menu:read', 'menu:manage'],
+  cashier: ['branch:read', 'menu:read'],
+  barista: ['branch:read', 'menu:read'],
 };
 
 /** Upserts defined permissions, removes stale ones, and syncs system roles. */

@@ -36,6 +36,9 @@ const canReadUsers = computed(
 const canReadRoles = computed(
   () => user.value?.role?.name === 'super-admin' || hasPermission('role:read'),
 );
+const canReadMenu = computed(
+  () => user.value?.role?.name === 'super-admin' || hasPermission('menu:read'),
+);
 
 const visibleNavItems = computed<AdminNavItem[]>(() => {
   const items: AdminNavItem[] = [
@@ -51,6 +54,35 @@ const visibleNavItems = computed<AdminNavItem[]>(() => {
       label: t('admin.branches'),
       to: '/admin/branches',
       icon: 'fa-solid fa-store',
+    });
+  }
+
+  if (canReadMenu.value) {
+    items.push({
+      label: t('admin.navMenuCatalog'),
+      icon: 'fa-solid fa-mug-saucer',
+      children: [
+        {
+          label: t('admin.categories'),
+          to: '/admin/categories',
+          icon: 'fa-solid fa-layer-group',
+        },
+        {
+          label: t('admin.products'),
+          to: '/admin/products',
+          icon: 'fa-solid fa-mug-hot',
+        },
+        {
+          label: t('admin.modifiers'),
+          to: '/admin/modifiers',
+          icon: 'fa-solid fa-sliders',
+        },
+        {
+          label: t('admin.branchMenu'),
+          to: '/admin/branch-menu',
+          icon: 'fa-solid fa-shop',
+        },
+      ],
     });
   }
 
@@ -155,6 +187,7 @@ const currentSectionTitle = computed(() => {
 
         <div class="flex-none flex items-center gap-2">
           <AdminBranchSwitcher />
+          <UiThemeSwitcher />
           <UiLanguageSwitcher />
           <UiButton to="/" variant="ghost" size="sm">
             <i class="fa-solid fa-cash-register text-xs" />

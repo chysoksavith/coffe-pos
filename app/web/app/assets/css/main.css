@@ -1,6 +1,6 @@
 @import "tailwindcss";
 @plugin "daisyui" {
-  themes: light --default;
+  themes: light --default, dark --prefersdark;
 }
 
 @plugin "daisyui/theme" {
@@ -8,6 +8,13 @@
   default: true;
   --color-primary: #6f4e37;
   --color-primary-content: #ffffff;
+}
+
+@plugin "daisyui/theme" {
+  name: "dark";
+  prefersdark: true;
+  --color-primary: #c08552;
+  --color-primary-content: #1a120b;
 }
 
 @theme {
@@ -41,12 +48,12 @@ html[lang="km"] body {
 }
 
 .scrollbar-thin::-webkit-scrollbar-thumb {
-  background-color: rgba(0, 0, 0, 0.14);
+  background-color: color-mix(in oklab, currentColor 18%, transparent);
   border-radius: 9999px;
 }
 
 .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(0, 0, 0, 0.28);
+  background-color: color-mix(in oklab, currentColor 32%, transparent);
 }
 
 .scrollbar-none {

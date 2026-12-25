@@ -8,8 +8,12 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
 import { RateLimitGuard } from './common/guards/rate-limit.guard.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { BranchesModule } from './modules/branches/branches.module.js';
+import { CategoriesModule } from './modules/categories/categories.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { ModifiersModule } from './modules/modifiers/modifiers.module.js';
+import { ProductsModule } from './modules/products/products.module.js';
 import { RolesModule } from './modules/roles/roles.module.js';
+import { UploadsModule } from './modules/uploads/uploads.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
@@ -23,6 +27,10 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     PrismaModule,
     AuthModule,
     BranchesModule,
+    CategoriesModule,
+    ModifiersModule,
+    ProductsModule,
+    UploadsModule,
     RolesModule,
     UsersModule,
     HealthModule,

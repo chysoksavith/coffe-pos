@@ -200,15 +200,10 @@ function handleSubmit() {
           </p>
         </div>
 
-        <div class="relative w-full sm:w-72">
-          <i
-            class="fa-solid fa-magnifying-glass text-xs text-base-content/45 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-          />
-          <input
+        <div class="w-full sm:w-72">
+          <FormSearchInput
             v-model="permissionSearch"
-            type="search"
             :placeholder="t('admin.searchPermissionsPlaceholder')"
-            class="input input-sm w-full pl-8"
           />
         </div>
       </div>

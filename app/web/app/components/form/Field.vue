@@ -9,7 +9,7 @@ defineProps<{
 </script>
 
 <template>
-  <fieldset class="fieldset w-full">
+  <fieldset class="fieldset w-full min-w-0">
     <label
       v-if="label"
       :for="forId"

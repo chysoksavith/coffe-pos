@@ -147,9 +147,219 @@ async function main() {
     skipDuplicates: true,
   });
 
+  await seedStarterCatalog();
+
   console.log(
     `Seeded ${PERMISSIONS.length} permissions, 5 system roles, default branch (${mainBranch.code}), and admin users (${adminEmail}, ${superAdminEmail}).`,
   );
+}
+
+/** Seeds an initial coffee menu catalog (categories, modifiers, sample drinks) if none exist yet. */
+async function seedStarterCatalog() {
+  const existingCategories = await prisma.category.count();
+  if (existingCategories > 0) return;
+
+  const espressoCat = await prisma.category.create({
+    data: {
+      nameEn: 'Espresso & Coffee',
+      nameKm: 'អេសប្រេសសូ និង កាហ្វេ',
+      icon: 'fa-solid fa-mug-hot',
+      sortOrder: 1,
+    },
+  });
+
+  const teaCat = await prisma.category.create({
+    data: {
+      nameEn: 'Tea & Matcha',
+      nameKm: 'តែ និង ម៉ាត់ឆា',
+      icon: 'fa-solid fa-leaf',
+      sortOrder: 2,
+    },
+  });
+
+  const frappeCat = await prisma.category.create({
+    data: {
+      nameEn: 'Frappe & Blended',
+      nameKm: 'ហ្វ្រាប៉េ និង ភេសជ្ជៈក្រឡុក',
+      icon: 'fa-solid fa-blender',
+      sortOrder: 3,
+    },
+  });
+
+  const bakeryCat = await prisma.category.create({
+    data: {
+      nameEn: 'Bakery & Snacks',
+      nameKm: 'នំប៉័ង និង អាហារសម្រន់',
+      icon: 'fa-solid fa-bread-slice',
+      sortOrder: 4,
+    },
+  });
+
+  const sugarGroup = await prisma.modifierGroup.create({
+    data: {
+      nameEn: 'Sugar Level',
+      nameKm: 'កម្រិតស្ករ',
+      isRequired: true,
+      minSelect: 1,
+      maxSelect: 1,
+      sortOrder: 1,
+      options: {
+        create: [
+          { nameEn: '0% No Sugar', nameKm: '០% អត់ស្ករ', priceDeltaCents: 0, sortOrder: 1 },
+          { nameEn: '25% Less Sweet', nameKm: '២៥% ផ្អែមតិច', priceDeltaCents: 0, sortOrder: 2 },
+          { nameEn: '50% Half Sweet', nameKm: '៥០% ផ្អែមល្មម', priceDeltaCents: 0, sortOrder: 3 },
+          { nameEn: '100% Normal', nameKm: '១០០% ធម្មតា', priceDeltaCents: 0, sortOrder: 4 },
+        ],
+      },
+    },
+  });
+
+  const iceGroup = await prisma.modifierGroup.create({
+    data: {
+      nameEn: 'Ice Level',
+      nameKm: 'កម្រិតទឹកកក',
+      isRequired: false,
+      minSelect: 0,
+      maxSelect: 1,
+      sortOrder: 2,
+      options: {
+        create: [
+          { nameEn: 'No Ice', nameKm: 'អត់ទឹកកក', priceDeltaCents: 0, sortOrder: 1 },
+          { nameEn: 'Less Ice', nameKm: 'ទឹកកកតិច', priceDeltaCents: 0, sortOrder: 2 },
+          { nameEn: 'Normal Ice', nameKm: 'ទឹកកកធម្មតា', priceDeltaCents: 0, sortOrder: 3 },
+          { nameEn: 'Extra Ice', nameKm: 'ទឹកកកច្រើន', priceDeltaCents: 0, sortOrder: 4 },
+        ],
+      },
+    },
+  });
+
+  const toppingsGroup = await prisma.modifierGroup.create({
+    data: {
+      nameEn: 'Milk & Toppings',
+      nameKm: 'ទឹកដោះគោ និង ថបភីង',
+      isRequired: false,
+      minSelect: 0,
+      maxSelect: 4,
+      sortOrder: 3,
+      options: {
+        create: [
+          { nameEn: 'Extra Espresso Shot', nameKm: 'បន្ថែមកាហ្វេ ១ ស៊ុត', priceDeltaCents: 75, sortOrder: 1 },
+          { nameEn: 'Oat Milk', nameKm: 'ទឹកដោះគោស្រូវសាឡី', priceDeltaCents: 75, sortOrder: 2 },
+          { nameEn: 'Whipped Cream', nameKm: 'ក្រែម', priceDeltaCents: 50, sortOrder: 3 },
+          { nameEn: 'Brown Sugar Boba', nameKm: 'គុជស្ករត្នោត', priceDeltaCents: 50, sortOrder: 4 },
+        ],
+      },
+    },
+  });
+
+  await prisma.product.create({
+    data: {
+      sku: 'COF-LATTE',
+      nameEn: 'Signature Latte',
+      nameKm: 'ឡាតេពិសេស',
+      description: 'Double espresso with silky steamed or iced milk.',
+      basePriceCents: 250,
+      categoryId: espressoCat.id,
+      variants: {
+        create: [
+          { nameEn: 'Hot S', nameKm: 'ក្ដៅ តូច', priceDeltaCents: 0, isDefault: false, sortOrder: 1 },
+          { nameEn: 'Iced M', nameKm: 'ត្រជាក់ កណ្ដាល', priceDeltaCents: 25, isDefault: true, sortOrder: 2 },
+          { nameEn: 'Iced L', nameKm: 'ត្រជាក់ ធំ', priceDeltaCents: 75, isDefault: false, sortOrder: 3 },
+        ],
+      },
+      modifierGroups: {
+        create: [
+          { groupId: sugarGroup.id, sortOrder: 1 },
+          { groupId: iceGroup.id, sortOrder: 2 },
+          { groupId: toppingsGroup.id, sortOrder: 3 },
+        ],
+      },
+    },
+  });
+
+  await prisma.product.create({
+    data: {
+      sku: 'COF-AMER',
+      nameEn: 'Americano',
+      nameKm: 'អាមេរិកាណូ',
+      description: 'Rich espresso shots over hot or chilled filtered water.',
+      basePriceCents: 200,
+      categoryId: espressoCat.id,
+      variants: {
+        create: [
+          { nameEn: 'Hot S', nameKm: 'ក្ដៅ តូច', priceDeltaCents: 0, isDefault: false, sortOrder: 1 },
+          { nameEn: 'Iced M', nameKm: 'ត្រជាក់ កណ្ដាល', priceDeltaCents: 25, isDefault: true, sortOrder: 2 },
+          { nameEn: 'Iced L', nameKm: 'ត្រជាក់ ធំ', priceDeltaCents: 50, isDefault: false, sortOrder: 3 },
+        ],
+      },
+      modifierGroups: {
+        create: [
+          { groupId: sugarGroup.id, sortOrder: 1 },
+          { groupId: iceGroup.id, sortOrder: 2 },
+          { groupId: toppingsGroup.id, sortOrder: 3 },
+        ],
+      },
+    },
+  });
+
+  await prisma.product.create({
+    data: {
+      sku: 'TEA-MATCHA',
+      nameEn: 'Uji Matcha Latte',
+      nameKm: 'ម៉ាត់ឆាឡាតេ',
+      description: 'Ceremonial-grade Japanese matcha whisked with creamy milk.',
+      basePriceCents: 300,
+      categoryId: teaCat.id,
+      variants: {
+        create: [
+          { nameEn: 'Hot M', nameKm: 'ក្ដៅ កណ្ដាល', priceDeltaCents: 0, isDefault: false, sortOrder: 1 },
+          { nameEn: 'Iced M', nameKm: 'ត្រជាក់ កណ្ដាល', priceDeltaCents: 25, isDefault: true, sortOrder: 2 },
+          { nameEn: 'Frappe L', nameKm: 'ក្រឡុក ធំ', priceDeltaCents: 75, isDefault: false, sortOrder: 3 },
+        ],
+      },
+      modifierGroups: {
+        create: [
+          { groupId: sugarGroup.id, sortOrder: 1 },
+          { groupId: iceGroup.id, sortOrder: 2 },
+          { groupId: toppingsGroup.id, sortOrder: 3 },
+        ],
+      },
+    },
+  });
+
+  await prisma.product.create({
+    data: {
+      sku: 'FRP-MOCHA',
+      nameEn: 'Mocha Frappe',
+      nameKm: 'ម៉ូកាហ្វ្រាប៉េ',
+      description: 'Blended espresso, dark cocoa, and ice topped with cream.',
+      basePriceCents: 350,
+      categoryId: frappeCat.id,
+      variants: {
+        create: [
+          { nameEn: 'Frappe M', nameKm: 'ក្រឡុក កណ្ដាល', priceDeltaCents: 0, isDefault: true, sortOrder: 1 },
+          { nameEn: 'Frappe L', nameKm: 'ក្រឡុក ធំ', priceDeltaCents: 50, isDefault: false, sortOrder: 2 },
+        ],
+      },
+      modifierGroups: {
+        create: [
+          { groupId: sugarGroup.id, sortOrder: 1 },
+          { groupId: toppingsGroup.id, sortOrder: 2 },
+        ],
+      },
+    },
+  });
+
+  await prisma.product.create({
+    data: {
+      sku: 'BAK-CROIS',
+      nameEn: 'Butter Croissant',
+      nameKm: 'នំក្រូសង់ប័រ',
+      description: 'Flaky French-style butter croissant baked fresh daily.',
+      basePriceCents: 225,
+      categoryId: bakeryCat.id,
+    },
+  });
 }
 
 main()

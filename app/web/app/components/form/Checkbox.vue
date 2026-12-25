@@ -1,6 +1,13 @@
 <script setup lang="ts">
 type ControlSize = 'xs' | 'sm' | 'md' | 'lg';
 
+const SIZE_CLASSES: Record<ControlSize, string> = {
+  xs: 'checkbox-xs',
+  sm: 'checkbox-sm',
+  md: '',
+  lg: 'checkbox-lg',
+};
+
 defineOptions({ inheritAttrs: false });
 
 const model = defineModel<boolean | unknown[]>({ default: false });
@@ -36,7 +43,7 @@ const fieldId = useId();
         :required="required"
         class="checkbox checkbox-primary"
         :class="[
-          size !== 'md' ? `checkbox-${size}` : '',
+          SIZE_CLASSES[size],
           { 'checkbox-error': error },
           checkboxClass,
         ]"

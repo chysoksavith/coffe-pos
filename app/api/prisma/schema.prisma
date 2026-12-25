@@ -45,7 +45,8 @@ model Branch {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  users UserBranch[]
+  users          UserBranch[]
+  branchProducts BranchProduct[]
 
   @@index([isActive])
 }
@@ -95,4 +96,119 @@ model RolePermission {
   permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
 
   @@id([roleId, permissionId])
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  nameEn    String
+  nameKm    String?
+  icon      String?
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  products Product[]
+
+  @@index([isActive, sortOrder])
+}
+
+model Product {
+  id             String   @id @default(cuid())
+  sku            String   @unique
+  nameEn         String
+  nameKm         String?
+  description    String?
+  imageUrl       String?
+  basePriceCents Int
+  categoryId     String
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  category       Category               @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  variants       ProductVariant[]
+  modifierGroups ProductModifierGroup[]
+  branchProducts BranchProduct[]
+
+  @@index([categoryId])
+  @@index([isActive])
+}
+
+model ProductVariant {
+  id              String   @id @default(cuid())
+  productId       String
+  nameEn          String
+  nameKm          String?
+  priceDeltaCents Int      @default(0)
+  isDefault       Boolean  @default(false)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, sortOrder])
+}
+
+model ModifierGroup {
+  id         String   @id @default(cuid())
+  nameEn     String
+  nameKm     String?
+  isRequired Boolean  @default(false)
+  minSelect  Int      @default(0)
+  maxSelect  Int      @default(1)
+  sortOrder  Int      @default(0)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  options  ModifierOption[]
+  products ProductModifierGroup[]
+
+  @@index([isActive, sortOrder])
+}
+
+model ModifierOption {
+  id              String   @id @default(cuid())
+  groupId         String
+  nameEn          String
+  nameKm          String?
+  priceDeltaCents Int      @default(0)
+  sortOrder       Int      @default(0)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  group ModifierGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, sortOrder])
+}
+
+model ProductModifierGroup {
+  productId String
+  groupId   String
+  sortOrder Int    @default(0)
+
+  product Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  group   ModifierGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([productId, groupId])
+  @@index([groupId])
+}
+
+model BranchProduct {
+  branchId           String
+  productId          String
+  isAvailable        Boolean  @default(true)
+  priceCentsOverride Int?
+  outOfStock         Boolean  @default(false)
+  updatedAt          DateTime @updatedAt
+
+  branch  Branch  @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([branchId, productId])
+  @@index([branchId])
+  @@index([productId])
 }

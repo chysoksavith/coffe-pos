@@ -1,6 +1,13 @@
 <script setup lang="ts">
 type ControlSize = 'xs' | 'sm' | 'md' | 'lg';
 
+const SIZE_CLASSES: Record<ControlSize, string> = {
+  xs: 'input-xs',
+  sm: 'input-sm',
+  md: '',
+  lg: 'input-lg',
+};
+
 defineOptions({ inheritAttrs: false });
 
 const model = defineModel<string | number | null>({ default: '' });
@@ -10,6 +17,7 @@ const props = withDefaults(
     label?: string;
     error?: string;
     hint?: string;
+    prefix?: string;
     required?: boolean;
     size?: ControlSize;
     inputClass?: string;
@@ -46,6 +54,12 @@ defineExpose({ focus: () => inputRef.value?.focus() });
     :hint="hint"
   >
     <div class="relative w-full">
+      <span
+        v-if="prefix"
+        class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs text-base-content/50 z-10"
+      >
+        {{ prefix }}
+      </span>
       <input
         :id="fieldId"
         ref="inputRef"
@@ -53,8 +67,12 @@ defineExpose({ focus: () => inputRef.value?.focus() });
         :required="required"
         class="input w-full"
         :class="[
-          size !== 'md' ? `input-${size}` : '',
-          { 'input-error': error, 'pr-10': passwordToggle },
+          SIZE_CLASSES[size],
+          {
+            'input-error': error,
+            'pl-7': Boolean(prefix),
+            'pr-10': passwordToggle,
+          },
           inputClass,
         ]"
         v-bind="$attrs"
