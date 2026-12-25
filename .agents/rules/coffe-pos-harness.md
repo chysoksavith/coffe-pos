@@ -8,6 +8,7 @@ trigger: always_on
 - **Token Economy:** Search with `rg -n` first; read only needed line ranges.
 - **ESM Imports in API:** Relative TS imports in `app/api/src/` must use `.js` extensions (`nodenext`).
 - **Multi-Branch Isolation:** Every branch-scoped query and mutation MUST enforce `branchId` access checks against the authenticated user's assigned branch(es); never trust an unverified client `branchId`.
+- **RBAC Permissions & Postman Sync:** Whenever adding a new CRUD module or protected API endpoint, register its permission keys in `app/api/prisma/seed-permissions.ts` (only keep permissions for implemented features), run `pnpm --dir app/api db:seed`, update `postman/coffe-pos.postman_collection.json`, and run `pnpm postman:sync`.
 - **POS Money & Transactions:** Never use JS floating-point math for money; store integer minor units (cents / KHR) or `Decimal` and wrap order checkout, payment, void, refund, and stock deduction in `prisma.$transaction(...)`.
 - **Light Mode UI:** Keep `app/web/` in light mode (`data-theme="light"`).
 - **Bilingual UI (EN / Khmer):** All visible UI labels in `app/web/` must use `useI18n()` (`t(...)`) with keys in both `app/web/app/locales/en.ts` and `app/web/app/locales/km.ts` (`Kantumruy Pro` font for Khmer). Reuse existing translation keys when the same label already exists instead of duplicating keys.

@@ -1,0 +1,113 @@
+import { pathToFileURL } from 'node:url';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '../src/generated/prisma/client.js';
+
+export const PERMISSIONS = [
+  { key: 'user:read', group: 'users', description: 'View staff and user accounts' },
+  {
+    key: 'user:manage',
+    group: 'users',
+    description: 'Create staff, assign roles, reset passwords, or toggle account status',
+  },
+  { key: 'role:read', group: 'roles', description: 'View roles and permissions' },
+  { key: 'role:manage', group: 'roles', description: 'Create, edit, or delete roles' },
+] as const;
+
+export const ROLE_PERMISSION_PRESETS: Record<string, readonly string[]> = {
+  'branch-manager': ['user:read'],
+};
+
+/** Upserts defined permissions, removes stale ones, and syncs system roles. */
+export async function seedPermissions(prisma: PrismaClient) {
+  const validKeys = PERMISSIONS.map((perm) => perm.key);
+
+  await prisma.permission.deleteMany({
+    where: { key: { notIn: validKeys } },
+  });
+
+  const permissionsByKey = new Map<string, string>();
+
+  for (const perm of PERMISSIONS) {
+    const record = await prisma.permission.upsert({
+      where: { key: perm.key },
+      update: { group: perm.group, description: perm.description },
+      create: perm,
+    });
+    permissionsByKey.set(record.key, record.id);
+  }
+
+  const allPermissionIds = Array.from(permissionsByKey.values());
+
+  const adminRoles = await prisma.role.findMany({
+    where: { name: { in: ['admin', 'super-admin'] } },
+    select: { id: true },
+  });
+
+  if (adminRoles.length > 0 && allPermissionIds.length > 0) {
+    await prisma.rolePermission.createMany({
+      data: adminRoles.flatMap((role) =>
+        allPermissionIds.map((permissionId) => ({
+          roleId: role.id,
+          permissionId,
+        })),
+      ),
+      skipDuplicates: true,
+    });
+  }
+
+  for (const [roleName, keys] of Object.entries(ROLE_PERMISSION_PRESETS)) {
+    const role = await prisma.role.findUnique({
+      where: { name: roleName },
+      select: { id: true },
+    });
+    if (!role) continue;
+
+    await prisma.rolePermission.createMany({
+      data: keys
+        .map((key) => permissionsByKey.get(key))
+        .filter((id): id is string => Boolean(id))
+        .map((permissionId) => ({
+          roleId: role.id,
+          permissionId,
+        })),
+      skipDuplicates: true,
+    });
+  }
+
+  return permissionsByKey;
+}
+
+/** Runs standalone permission seeding when executed directly from CLI. */
+async function runStandalone() {
+  try {
+    process.loadEnvFile();
+  } catch {
+    // .env file is optional when DATABASE_URL is already set
+  }
+
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) {
+    throw new Error('DATABASE_URL is required to run permission seed');
+  }
+
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString }),
+  });
+
+  try {
+    await seedPermissions(prisma);
+    console.log(
+      `Seeded ${PERMISSIONS.length} permissions and synced system roles.`,
+    );
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+const isDirectRun =
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isDirectRun) {
+  await runStandalone();
+}

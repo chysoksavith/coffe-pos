@@ -1,0 +1,85 @@
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import {
+  AUTH_USER_SELECT,
+  mapPermissions,
+  type AuthenticatedRequest,
+} from '../types/auth.types.js';
+
+interface JwtPayload {
+  sub: string;
+  email: string;
+}
+
+@Injectable()
+export class JwtAuthGuard implements CanActivate {
+  constructor(
+    private readonly jwtService: JwtService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  /** Verifies the Bearer JWT and attaches the active user with permissions to the request. */
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    const token = this.extractBearerToken(request.headers.authorization);
+    if (!token) {
+      throw new UnauthorizedException('Missing or invalid authorization token');
+    }
+
+    let payload: JwtPayload;
+    try {
+      payload = await this.jwtService.verifyAsync<JwtPayload>(token);
+    } catch {
+      throw new UnauthorizedException('Invalid or expired token');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: AUTH_USER_SELECT,
+    });
+
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    if (!user.isActive) {
+      throw new ForbiddenException('Account is disabled');
+    }
+
+    request.user = {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      phone: user.phone,
+      avatarUrl: user.avatarUrl,
+      isActive: user.isActive,
+      role: {
+        id: user.role.id,
+        name: user.role.name,
+        label: user.role.label,
+      },
+      permissions: mapPermissions(user.role.permissions),
+    };
+
+    return true;
+  }
+
+  /** Extracts the raw JWT from a Bearer Authorization header. */
+  private extractBearerToken(header?: string): string | null {
+    if (!header) {
+      return null;
+    }
+    const [scheme, token] = header.split(' ');
+    if (scheme !== 'Bearer' || !token) {
+      return null;
+    }
+    return token;
+  }
+}

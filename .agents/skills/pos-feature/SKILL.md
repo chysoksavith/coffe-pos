@@ -17,6 +17,8 @@ description: >-
    - Inject `PrismaService` (global via `PrismaModule`).
    - Use `.js` extensions on all relative TypeScript imports (`nodenext`).
    - Enforce `branchId` access control on every branch-scoped read/write; wrap multi-step checkout/payment/stock writes in `prisma.$transaction(...)`.
+   - Register new CRUD permission keys in `app/api/prisma/seed-permissions.ts` (only keep permissions for implemented endpoints) and run `pnpm --dir app/api db:seed`.
+   - Update `postman/coffe-pos.postman_collection.json` with new endpoints and run `pnpm postman:sync`.
    - Add focused Vitest unit tests (`*.spec.ts`) for calculations, state transitions, and branch isolation.
    - Verify: `pnpm --dir app/api build && pnpm --dir app/api lint && pnpm --dir app/api test`.
 4. **Frontend (`app/web/app/`):**

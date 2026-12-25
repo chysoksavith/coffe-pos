@@ -9,8 +9,9 @@ tags: [domain, prisma, pos, multi-branch]
 Back to [[00-Index]]
 
 ## Current Implemented Schema (`app/api/prisma/schema.prisma`)
-- `User` — Staff/admin accounts (`email`, `passwordHash`, `name`, `isActive`, `roleId`).
-- `Role`, `Permission`, `RolePermission` — RBAC foundation seeded with `admin` and `cashier` roles (`app/api/prisma/seed.ts`).
+- `User` — Staff/admin accounts (`email`, `passwordHash`, `name`, `phone`, `avatarUrl`, `isActive`, `lastLoginAt`, `roleId`).
+- `Role`, `Permission`, `RolePermission` — RBAC foundation seeded with 5 POS system roles (`super-admin`, `admin`, `branch-manager`, `cashier`, `barista`) and permissions strictly matching implemented modules (`user:read`, `user:manage`, `role:read`, `role:manage` in `app/api/prisma/seed.ts`, `app/api/prisma/seed-permissions.ts`).
+- Implemented API modules: `AuthModule` (`/auth/login`, `/auth/register`, `/auth/me`, `/auth/password`), `RolesModule` (`/roles`, `/permissions`), `UsersModule` (`/users`, staff creation, profile, role, status, password reset).
 
 ## Target Multi-Branch Coffee POS Entities (Planned)
 1. **Branches & Staff Assignment**

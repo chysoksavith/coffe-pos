@@ -23,6 +23,7 @@ Coordination layer and single source of truth for all AI agents working across `
    - **Prisma 7**: Generated client lives in `app/api/src/generated/prisma/` via `@prisma/adapter-pg`; inject `PrismaService` from `app/api/src/prisma/`.
    - **Thin Controllers**: `Controller` (DTO validation) → `Service` (business logic + Prisma).
    - **Multi-Branch Isolation**: Every branch-scoped record (`Order`, `Shift`, `BranchProduct`, `StockMovement`, etc.) MUST be scoped by `branchId`. Derive or validate `branchId` from the authenticated user's assigned branch(es) — never trust an unchecked client-supplied `branchId` unless the user has cross-branch super-admin permission.
+   - **RBAC Permissions & Postman Sync**: Whenever creating a new CRUD module or protected endpoint, add its permission keys to `app/api/prisma/seed-permissions.ts` (keep only permissions for implemented endpoints) and run `pnpm --dir app/api db:seed`, then add the endpoints to `postman/coffe-pos.postman_collection.json` and run `pnpm postman:sync`.
    - **Money & Order Integrity**: Store monetary values in integer minor units (e.g. `cents` / `khr`) or `Decimal`, never JS floats. Always recompute order totals server-side inside a `prisma.$transaction(...)` when creating orders, payments, voids, or refunds.
 2. **Web (`app/web/`)**:
    - **Light Mode UI**: Keep `data-theme="light"` in `app/web/nuxt.config.ts` and `themes: light --default;` in `app/web/app/assets/css/main.css`.
