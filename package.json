@@ -8,6 +8,8 @@
     "build:api": "pnpm --dir app/api build",
     "build:web": "pnpm --dir app/web build",
     "build": "pnpm build:api && pnpm build:web",
-    "test:api": "pnpm --dir app/api test"
+    "test:api": "pnpm --dir app/api test",
+    "postman:sync": "node scripts/sync-postman.mjs",
+    "postman:check": "node scripts/sync-postman.mjs --dry-run"
   }
 }
