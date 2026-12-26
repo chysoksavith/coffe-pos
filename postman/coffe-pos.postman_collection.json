@@ -1282,6 +1282,114 @@
           "response": []
         }
       ]
+    },
+    {
+      "name": "Customer Display",
+      "description": "Optional real-time Customer-Facing Display (tablet first, extensible to hardware displays).",
+      "item": [
+        {
+          "name": "Create Display Session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"branchId\": \"{{branchId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/customer-display/sessions",
+              "host": ["{{baseUrl}}"],
+              "path": ["customer-display", "sessions"]
+            },
+            "description": "Creates a branch-scoped pairing session for a customer display tablet. Requires `customer_display:manage`."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Display Session Status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/customer-display/sessions/{{displayCode}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["customer-display", "sessions", "{{displayCode}}", "status"]
+            },
+            "description": "Returns live pairing status and connected tablet count. Requires `customer_display:manage`."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Display State",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ORDERING\",\n  \"branchName\": \"Main Branch\",\n  \"orderType\": \"DINE_IN\",\n  \"paymentMethod\": \"CASH\",\n  \"customerName\": \"\",\n  \"items\": [],\n  \"subtotalCents\": 0,\n  \"taxRateBps\": 0,\n  \"taxCents\": 0,\n  \"totalCents\": 0,\n  \"exchangeRateKhr\": 4100,\n  \"receipt\": null\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/customer-display/sessions/{{displayCode}}/state",
+              "host": ["{{baseUrl}}"],
+              "path": ["customer-display", "sessions", "{{displayCode}}", "state"]
+            },
+            "description": "Pushes the current POS order snapshot to paired customer display tablets. Requires `customer_display:manage`."
+          },
+          "response": []
+        },
+        {
+          "name": "Close Display Session",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/customer-display/sessions/{{displayCode}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["customer-display", "sessions", "{{displayCode}}"]
+            },
+            "description": "Closes a customer display pairing session and notifies paired tablets. Requires `customer_display:manage`."
+          },
+          "response": []
+        },
+        {
+          "name": "Validate Display Session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/customer-display/sessions/{{displayCode}}/validate",
+              "host": ["{{baseUrl}}"],
+              "path": ["customer-display", "sessions", "{{displayCode}}", "validate"]
+            },
+            "description": "Public endpoint to validate a 6-character pairing code before opening the SSE stream."
+          },
+          "response": []
+        },
+        {
+          "name": "Stream Display Events (SSE)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/customer-display/sessions/{{displayCode}}/stream",
+              "host": ["{{baseUrl}}"],
+              "path": ["customer-display", "sessions", "{{displayCode}}", "stream"]
+            },
+            "description": "Public read-only Server-Sent Events stream subscribed to by the paired customer tablet."
+          },
+          "response": []
+        }
+      ]
     }
   ]
 }

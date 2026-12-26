@@ -10,6 +10,7 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { ActivityLogsModule } from './modules/activity-logs/activity-logs.module.js';
 import { BranchesModule } from './modules/branches/branches.module.js';
 import { CategoriesModule } from './modules/categories/categories.module.js';
+import { CustomerDisplayModule } from './modules/customer-display/customer-display.module.js';
 import { ErrorLogsModule } from './modules/error-logs/error-logs.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { ModifiersModule } from './modules/modifiers/modifiers.module.js';
@@ -21,6 +22,11 @@ import { UsersModule } from './modules/users/users.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
+
+/** Returns true when the optional customer display module is enabled. */
+export function isCustomerDisplayEnabled(): boolean {
+  return process.env.ENABLE_CUSTOMER_DISPLAY !== 'false';
+}
 
 /** Returns true when real Nest Observe credentials are configured in the environment. */
 export function isObserveEnabled(): boolean {
@@ -48,6 +54,7 @@ export function isObserveEnabled(): boolean {
     ShiftsModule,
     UsersModule,
     HealthModule,
+    ...(isCustomerDisplayEnabled() ? [CustomerDisplayModule] : []),
     ...(isObserveEnabled()
       ? [
           ObserveModule.forRoot({

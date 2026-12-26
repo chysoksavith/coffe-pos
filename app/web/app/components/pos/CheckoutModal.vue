@@ -29,6 +29,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: [];
   completed: [];
+  'receipt-ready': [receipt: PosPreviewReceipt];
 }>();
 
 const { t, locale } = useI18n();
@@ -142,6 +143,7 @@ function handleCompletePreview() {
     changeCents:
       activeMethod.value === 'CASH' ? Math.max(0, balanceDiffCents.value) : 0,
   };
+  emit('receipt-ready', previewReceipt.value);
 }
 
 /** Triggers browser print for the preview receipt. */

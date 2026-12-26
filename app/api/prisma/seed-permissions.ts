@@ -44,6 +44,11 @@ export const PERMISSIONS = [
     description: 'Open and close cash drawer shifts and record petty cash movements',
   },
   {
+    key: 'customer_display:manage',
+    group: 'pos',
+    description: 'Create and control optional customer-facing display sessions for a branch',
+  },
+  {
     key: 'error-log:read',
     group: 'monitoring',
     description: 'View API and Web error logs and monitoring stats',
@@ -73,8 +78,15 @@ export const ROLE_PERMISSION_PRESETS: Record<string, readonly string[]> = {
     'branch_menu:manage',
     'shift:read',
     'shift:manage',
+    'customer_display:manage',
   ],
-  cashier: ['branch:read', 'menu:read', 'shift:read', 'shift:manage'],
+  cashier: [
+    'branch:read',
+    'menu:read',
+    'shift:read',
+    'shift:manage',
+    'customer_display:manage',
+  ],
   barista: ['branch:read', 'menu:read'],
 };
 

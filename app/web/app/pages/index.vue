@@ -15,8 +15,10 @@ import {
   type PosCartItem,
   type PosOrderType,
   type PosPaymentMethod,
+  type PosPreviewReceipt,
   type PosSelectedModifier,
 } from '~/types/pos';
+import { buildCustomerDisplayPayload } from '~/packages/customer-display';
 
 definePageMeta({
   middleware: [
@@ -40,6 +42,7 @@ const toast = useToast();
 const { user, isAdmin } = useAuth();
 const { activeBranch, loadBranches } = useActiveBranch();
 const { t, locale } = useI18n();
+const customerDisplay = useCustomerDisplay();
 
 const loading = ref(true);
 const menuData = ref<BranchMenuResponse | null>(null);
@@ -59,6 +62,8 @@ const customizeProduct = ref<BranchMenuItem | null>(null);
 const editingCartItem = ref<PosCartItem | null>(null);
 const checkoutOpen = ref(false);
 const mobileCartOpen = ref(false);
+const customerDisplayModalOpen = ref(false);
+const completedReceipt = ref<PosPreviewReceipt | null>(null);
 
 const exchangeRateKhr = computed(
   () => menuData.value?.branch.exchangeRateKhr ?? 4100,
@@ -255,8 +260,62 @@ function resetOrder() {
   cartItems.value = [];
   customerName.value = '';
   orderType.value = 'DINE_IN';
+  completedReceipt.value = null;
   checkoutOpen.value = false;
   mobileCartOpen.value = false;
+}
+
+/** Pushes the current POS cart or completed receipt snapshot to the optional customer display. */
+function syncCustomerDisplay() {
+  const payload = buildCustomerDisplayPayload({
+    items: cartItems.value,
+    branchName:
+      menuData.value?.branch.name ?? activeBranch.value?.name ?? t('common.appName'),
+    orderType: orderType.value,
+    paymentMethod: paymentMethod.value,
+    customerName: customerName.value,
+    exchangeRateKhr: exchangeRateKhr.value,
+    taxRateBps: taxRateBps.value,
+    checkoutOpen: checkoutOpen.value,
+    completedReceipt: completedReceipt.value,
+  });
+  void customerDisplay.publish(payload);
+}
+
+/** Handles payment completion so the customer tablet shows the Thank You screen. */
+function handleReceiptReady(receipt: PosPreviewReceipt) {
+  completedReceipt.value = receipt;
+  syncCustomerDisplay();
+}
+
+/** Enables the optional customer display for the active branch. */
+async function handleEnableCustomerDisplay() {
+  try {
+    await customerDisplay.enable(activeBranch.value?.id);
+    syncCustomerDisplay();
+  } catch (err: unknown) {
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
+  }
+}
+
+/** Disables the optional customer display and disconnects paired tablets. */
+async function handleDisableCustomerDisplay() {
+  try {
+    await customerDisplay.disable();
+  } catch (err: unknown) {
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
+  }
+}
+
+/** Generates a fresh pairing code for the optional customer display. */
+async function handleRegenerateCustomerDisplay() {
+  try {
+    await customerDisplay.disable();
+    await customerDisplay.enable(activeBranch.value?.id);
+    syncCustomerDisplay();
+  } catch (err: unknown) {
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
+  }
 }
 
 /** Loads the active branch coffee menu catalog from the API. */
@@ -296,6 +355,7 @@ watch(
     }
     if (branchId) {
       void loadPosMenu();
+      void customerDisplay.restoreForBranch(branchId);
     } else {
       menuData.value = null;
       loading.value = false;
@@ -303,9 +363,37 @@ watch(
   },
 );
 
+watch(
+  [
+    cartItems,
+    orderType,
+    paymentMethod,
+    customerName,
+    checkoutOpen,
+    exchangeRateKhr,
+    taxRateBps,
+    () => menuData.value?.branch.name,
+  ],
+  () => {
+    if (cartItems.value.length > 0 && completedReceipt.value && !checkoutOpen.value) {
+      completedReceipt.value = null;
+    }
+    syncCustomerDisplay();
+  },
+  { deep: true },
+);
+
 onMounted(async () => {
   await loadBranches();
   await loadPosMenu();
+  if (activeBranch.value?.id) {
+    await customerDisplay.restoreForBranch(activeBranch.value.id);
+    syncCustomerDisplay();
+  }
+});
+
+onBeforeUnmount(() => {
+  customerDisplay.stopStatusPolling();
 });
 </script>
 
@@ -340,6 +428,35 @@ onMounted(async () => {
 
       <div class="flex-none flex items-center gap-1 sm:gap-2">
         <AdminBranchSwitcher />
+        <UiButton
+          v-if="customerDisplay.isFeatureEnabled.value"
+          variant="ghost"
+          size="sm"
+          class="rounded-xl px-2 sm:px-3 gap-1.5"
+          :class="
+            customerDisplay.isEnabled.value
+              ? 'bg-primary/10 text-primary hover:bg-primary/15'
+              : ''
+          "
+          :aria-label="t('customerDisplay.buttonLabel')"
+          @click="customerDisplayModalOpen = true"
+        >
+          <span class="relative inline-flex items-center">
+            <i class="fa-solid fa-tablet-screen-button text-xs" />
+            <span
+              v-if="customerDisplay.isEnabled.value"
+              class="absolute -top-1 -right-1.5 h-2 w-2 rounded-full"
+              :class="
+                customerDisplay.connectedCount.value > 0
+                  ? 'bg-success'
+                  : 'bg-warning'
+              "
+            />
+          </span>
+          <span class="hidden xl:inline text-xs font-semibold">
+            {{ t('customerDisplay.buttonLabel') }}
+          </span>
+        </UiButton>
         <div class="hidden sm:flex items-center">
           <ShiftsShiftStatusBadge />
         </div>
@@ -644,7 +761,24 @@ onMounted(async () => {
       :exchange-rate-khr="exchangeRateKhr"
       :tax-rate-bps="taxRateBps"
       @close="checkoutOpen = false"
+      @receipt-ready="handleReceiptReady"
       @completed="resetOrder"
+    />
+
+    <!-- Optional Customer Screen (Tablet) Pairing Modal -->
+    <PosCustomerDisplayModal
+      v-if="customerDisplay.isFeatureEnabled.value"
+      :open="customerDisplayModalOpen"
+      :is-enabled="customerDisplay.isEnabled.value"
+      :busy="customerDisplay.busy.value"
+      :session="customerDisplay.session.value"
+      :connected-count="customerDisplay.connectedCount.value"
+      :pairing-url="customerDisplay.pairingUrl.value"
+      @close="customerDisplayModalOpen = false"
+      @enable="handleEnableCustomerDisplay"
+      @disable="handleDisableCustomerDisplay"
+      @regenerate="handleRegenerateCustomerDisplay"
+      @open-preview="customerDisplay.openDisplayWindow()"
     />
   </div>
 </template>

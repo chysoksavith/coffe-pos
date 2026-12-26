@@ -33,6 +33,8 @@ export default defineNuxtConfig({
       queryDebug: process.env.NUXT_PUBLIC_QUERY_DEBUG === 'true',
       allowPublicRegister:
         process.env.NUXT_PUBLIC_ALLOW_PUBLIC_REGISTER === 'true',
+      enableCustomerDisplay:
+        process.env.NUXT_PUBLIC_ENABLE_CUSTOMER_DISPLAY !== 'false',
     },
   },
 });
