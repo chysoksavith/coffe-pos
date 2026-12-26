@@ -266,11 +266,30 @@ describe('OrdersService', () => {
             quantity: 2,
             revenueCents: 500,
           },
+        ])
+        .mockResolvedValueOnce([
+          {
+            method: 'CASH',
+            amountCents: 500,
+            count: 1,
+          },
         ]),
       order: {
         findMany: vi.fn().mockResolvedValue([]),
       },
-      shift: { count: vi.fn().mockResolvedValue(1) },
+      shift: {
+        count: vi.fn().mockResolvedValue(1),
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'shift-1',
+            openedAt: new Date(),
+            openingCashCents: 5000,
+            branch: { id: 'branch-1', code: 'PP-01', name: 'Main Branch' },
+            cashier: { id: 'cashier-1', name: 'Cashier' },
+            orders: [{ totalCents: 500 }],
+          },
+        ]),
+      },
       customer: { count: vi.fn().mockResolvedValue(3) },
     };
     const service = new OrdersService(prisma as never);
@@ -288,5 +307,8 @@ describe('OrdersService', () => {
     expect(summary.dailyTrend[6]?.ordersCount).toBe(1);
     expect(summary.topProducts).toHaveLength(1);
     expect(summary.categoryBreakdown).toHaveLength(1);
+    expect(summary.todayPaymentBreakdown).toHaveLength(3);
+    expect(summary.openShifts).toHaveLength(1);
+    expect(summary.openShifts[0]?.salesCents).toBe(500);
   });
 });

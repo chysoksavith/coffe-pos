@@ -459,6 +459,8 @@ export class OrdersService {
       recentOrders,
       openShiftsCount,
       activeCustomersCount,
+      todayPaymentRows,
+      openShiftRows,
     ] = await Promise.all([
       this.prisma.$queryRaw<
         Array<{
@@ -547,6 +549,41 @@ export class OrdersService {
       this.prisma.customer.count({
         where: { isActive: true, isWalkIn: false },
       }),
+      this.prisma.$queryRaw<
+        Array<{
+          method: string;
+          amountCents: number;
+          count: number;
+        }>
+      >(Prisma.sql`
+        SELECT
+          p."method"::text AS "method",
+          COALESCE(SUM(p."amountCents"), 0)::int AS "amountCents",
+          COUNT(*)::int AS "count"
+        FROM "Payment" p
+        INNER JOIN "Order" o ON o."id" = p."orderId"
+        WHERE p."status" = 'PAID'
+          AND o."status" = 'COMPLETED'
+          AND o."createdAt" >= ${todayStart}
+          ${branchSql}
+        GROUP BY p."method"
+      `),
+      this.prisma.shift.findMany({
+        where: { ...branchWhere, status: ShiftStatus.OPEN },
+        select: {
+          id: true,
+          openedAt: true,
+          openingCashCents: true,
+          branch: { select: { id: true, code: true, name: true } },
+          cashier: { select: { id: true, name: true } },
+          orders: {
+            where: { status: OrderStatus.COMPLETED },
+            select: { totalCents: true },
+          },
+        },
+        orderBy: { openedAt: 'desc' },
+        take: 10,
+      }),
     ]);
 
     const dailyMap = new Map<
@@ -587,6 +624,33 @@ export class OrdersService {
       }
     }
 
+    const todayPaymentMap = new Map(
+      todayPaymentRows.map((row) => [
+        row.method,
+        {
+          amountCents: Number(row.amountCents) || 0,
+          count: Number(row.count) || 0,
+        },
+      ]),
+    );
+    const todayPaymentBreakdown = (['CASH', 'KHQR', 'CARD'] as const).map(
+      (method) => ({
+        method,
+        amountCents: todayPaymentMap.get(method)?.amountCents ?? 0,
+        count: todayPaymentMap.get(method)?.count ?? 0,
+      }),
+    );
+
+    const openShifts = openShiftRows.map((shift) => ({
+      id: shift.id,
+      openedAt: shift.openedAt,
+      openingCashCents: shift.openingCashCents,
+      branch: shift.branch,
+      cashier: shift.cashier,
+      ordersCount: shift.orders.length,
+      salesCents: shift.orders.reduce((sum, o) => sum + o.totalCents, 0),
+    }));
+
     return {
       kpis: {
         todayRevenueCents,
@@ -601,6 +665,8 @@ export class OrdersService {
         openShiftsCount,
         activeCustomersCount,
       },
+      todayPaymentBreakdown,
+      openShifts,
       dailyTrend: Array.from(dailyMap.values()),
       categoryBreakdown,
       topProducts,

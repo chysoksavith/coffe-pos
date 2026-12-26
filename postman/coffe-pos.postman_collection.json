@@ -1617,6 +1617,88 @@
           "response": []
         }
       ]
+    },
+    {
+      "name": "Reports",
+      "description": "Multi-branch sales analytics, top products, branch comparison, and CSV export.",
+      "item": [
+        {
+          "name": "Sales Summary Report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reports/summary?startDate=2026-12-01&endDate=2026-12-31&branchId={{branchId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["reports", "summary"],
+              "query": [
+                { "key": "startDate", "value": "2026-12-01" },
+                { "key": "endDate", "value": "2026-12-31" },
+                { "key": "branchId", "value": "{{branchId}}", "disabled": true }
+              ]
+            },
+            "description": "Returns revenue, order count, average ticket, discounts, voids, daily trend, and payment method breakdown. Requires `report:read`."
+          },
+          "response": []
+        },
+        {
+          "name": "Top Products & Categories Report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reports/top-products?startDate=2026-12-01&endDate=2026-12-31&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["reports", "top-products"],
+              "query": [
+                { "key": "startDate", "value": "2026-12-01" },
+                { "key": "endDate", "value": "2026-12-31" },
+                { "key": "branchId", "value": "{{branchId}}", "disabled": true },
+                { "key": "limit", "value": "10" }
+              ]
+            },
+            "description": "Returns best-selling drinks and categories for the date range and branch scope. Requires `report:read`."
+          },
+          "response": []
+        },
+        {
+          "name": "Branch Comparison Report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reports/branches?startDate=2026-12-01&endDate=2026-12-31",
+              "host": ["{{baseUrl}}"],
+              "path": ["reports", "branches"],
+              "query": [
+                { "key": "startDate", "value": "2026-12-01" },
+                { "key": "endDate", "value": "2026-12-31" }
+              ]
+            },
+            "description": "Returns branch-by-branch sales comparison across all branches. Requires `report:read` and `branch:manage_all`."
+          },
+          "response": []
+        },
+        {
+          "name": "Export Sales CSV",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reports/export?startDate=2026-12-01&endDate=2026-12-31",
+              "host": ["{{baseUrl}}"],
+              "path": ["reports", "export"],
+              "query": [
+                { "key": "startDate", "value": "2026-12-01" },
+                { "key": "endDate", "value": "2026-12-31" },
+                { "key": "branchId", "value": "{{branchId}}", "disabled": true }
+              ]
+            },
+            "description": "Downloads a CSV sales report for accounting. Requires `report:read`."
+          },
+          "response": []
+        }
+      ]
     }
   ]
 }

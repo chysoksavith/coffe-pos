@@ -17,21 +17,40 @@ const { t } = useI18n();
 const canReadOrders = computed(
   () => user.value?.role?.name === 'super-admin' || hasPermission('order:read'),
 );
+const canReadReports = computed(
+  () => user.value?.role?.name === 'super-admin' || hasPermission('report:read'),
+);
+const canReadShifts = computed(
+  () => user.value?.role?.name === 'super-admin' || hasPermission('shift:read'),
+);
 
 const days = ref<7 | 14 | 30>(7);
 const loading = ref(true);
+const refreshing = ref(false);
 const summary = ref<DashboardSummary | null>(null);
 
 const dayOptions = [7, 14, 30] as const;
 
-/** Loads branch-scoped business KPIs and chart data. */
-async function loadDashboard() {
+/** Formats an ISO timestamp into a concise local time string. */
+function formatTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+/** Loads branch-scoped business KPIs, live sales, open shifts, and chart data. */
+async function loadDashboard(isRefresh = false) {
   if (!canReadOrders.value) {
     loading.value = false;
     return;
   }
 
-  loading.value = true;
+  if (isRefresh) {
+    refreshing.value = true;
+  } else {
+    loading.value = true;
+  }
   try {
     const res = await api<ApiResponse<DashboardSummary>>('/orders/dashboard', {
       query: {
@@ -44,6 +63,7 @@ async function loadDashboard() {
     toast.error(getApiErrorMessage(err, t('common.requestFailed')));
   } finally {
     loading.value = false;
+    refreshing.value = false;
   }
 }
 
@@ -94,6 +114,16 @@ onMounted(() => {
             {{ t('dashboard.lastDays', { days: opt }) }}
           </button>
         </div>
+
+        <UiButton
+          variant="ghost"
+          size="sm"
+          icon="fa-solid fa-arrows-rotate text-xs"
+          :loading="refreshing"
+          @click="loadDashboard(true)"
+        >
+          {{ t('dashboard.refresh') }}
+        </UiButton>
 
         <UiButton
           to="/"
@@ -205,6 +235,127 @@ onMounted(() => {
           <p class="text-[11px] text-base-content/55 truncate">
             {{ activeBranch?.name ?? t('common.appName') }}
           </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Today's Live Sales & Active Open Shifts Widgets -->
+    <div
+      v-if="canReadOrders && summary"
+      class="grid grid-cols-1 lg:grid-cols-2 gap-4"
+    >
+      <!-- Today's Live Sales Widget -->
+      <div
+        class="rounded-2xl bg-base-100 border border-base-300/80 p-4 shadow-xs flex flex-col gap-3"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <h2 class="text-sm font-bold text-base-content">
+              {{ t('dashboard.liveSalesTitle') }}
+            </h2>
+            <span
+              class="inline-flex items-center gap-1 rounded-full bg-success/15 text-success px-2 py-0.5 text-[10px] font-semibold"
+            >
+              <span class="h-1.5 w-1.5 rounded-full bg-success animate-pulse" />
+              {{ t('dashboard.liveBadge') }}
+            </span>
+          </div>
+          <UiButton
+            v-if="canReadReports"
+            to="/admin/reports"
+            variant="ghost"
+            size="xs"
+            icon="fa-solid fa-chart-line text-[10px]"
+          >
+            {{ t('dashboard.viewReports') }}
+          </UiButton>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5">
+          <div
+            v-for="item in summary.todayPaymentBreakdown"
+            :key="item.method"
+            class="rounded-xl bg-base-200/60 border border-base-300/60 p-3"
+          >
+            <div class="flex items-center justify-between text-[11px] text-base-content/65">
+              <span class="font-semibold">{{ item.method }}</span>
+              <span class="tabular-nums">{{ item.count }}</span>
+            </div>
+            <p class="text-base font-bold text-base-content tabular-nums mt-1">
+              {{ formatCentsUsd(item.amountCents) }}
+            </p>
+            <p class="text-[10px] text-base-content/55 tabular-nums">
+              {{
+                formatCentsKhr(
+                  item.amountCents,
+                  activeBranch?.exchangeRateKhr ?? 4100,
+                )
+              }}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Active Open Shifts Widget -->
+      <div
+        class="rounded-2xl bg-base-100 border border-base-300/80 p-4 shadow-xs flex flex-col gap-3"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <h2 class="text-sm font-bold text-base-content">
+              {{ t('dashboard.openShiftsTitle') }}
+            </h2>
+            <span class="badge badge-warning badge-xs font-bold">
+              {{ summary.kpis.openShiftsCount }}
+            </span>
+          </div>
+          <UiButton
+            v-if="canReadShifts"
+            to="/admin/shifts"
+            variant="ghost"
+            size="xs"
+            icon="fa-solid fa-vault text-[10px]"
+          >
+            {{ t('dashboard.manageShifts') }}
+          </UiButton>
+        </div>
+
+        <div
+          v-if="summary.openShifts.length === 0"
+          class="flex-1 flex items-center justify-center text-xs text-base-content/55 py-4"
+        >
+          {{ t('dashboard.noOpenShifts') }}
+        </div>
+
+        <div v-else class="space-y-2 max-h-44 overflow-y-auto">
+          <div
+            v-for="shift in summary.openShifts"
+            :key="shift.id"
+            class="flex items-center justify-between gap-3 rounded-xl bg-base-200/60 border border-base-300/60 px-3 py-2"
+          >
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-semibold text-base-content truncate">
+                  {{ shift.cashier.name }}
+                </span>
+                <span class="badge badge-ghost badge-xs font-mono">
+                  {{ shift.branch.code }}
+                </span>
+              </div>
+              <p class="text-[11px] text-base-content/60">
+                {{ t('dashboard.openedAt') }} {{ formatTime(shift.openedAt) }} ·
+                {{ t('dashboard.openingFloat') }} {{ formatCentsUsd(shift.openingCashCents) }}
+              </p>
+            </div>
+            <div class="text-right shrink-0">
+              <p class="text-xs font-bold text-base-content tabular-nums">
+                {{ formatCentsUsd(shift.salesCents) }}
+              </p>
+              <p class="text-[11px] text-base-content/60 tabular-nums">
+                {{ shift.ordersCount }} {{ t('reports.orders') }}
+              </p>
+            </div>
+          </div>
         </div>
       </div>
     </div>

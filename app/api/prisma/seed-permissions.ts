@@ -74,6 +74,11 @@ export const PERMISSIONS = [
     description: 'Void or refund completed orders',
   },
   {
+    key: 'report:read',
+    group: 'reports',
+    description: 'View multi-branch sales reports, top products, and export accounting CSVs',
+  },
+  {
     key: 'error-log:read',
     group: 'monitoring',
     description: 'View API and Web error logs and monitoring stats',
@@ -108,6 +113,7 @@ export const ROLE_PERMISSION_PRESETS: Record<string, readonly string[]> = {
     'order:read',
     'order:create',
     'order:void',
+    'report:read',
     'customer_display:manage',
   ],
   cashier: [

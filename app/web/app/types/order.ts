@@ -92,6 +92,23 @@ export interface DashboardRecentOrder {
   createdAt: string;
 }
 
+export interface DashboardOpenShift {
+  id: string;
+  openedAt: string;
+  openingCashCents: number;
+  branch: {
+    id: string;
+    code: string;
+    name: string;
+  };
+  cashier: {
+    id: string;
+    name: string;
+  };
+  ordersCount: number;
+  salesCents: number;
+}
+
 export interface DashboardSummary {
   kpis: {
     todayRevenueCents: number;
@@ -103,6 +120,12 @@ export interface DashboardSummary {
     openShiftsCount: number;
     activeCustomersCount: number;
   };
+  todayPaymentBreakdown: Array<{
+    method: PosPaymentMethod;
+    amountCents: number;
+    count: number;
+  }>;
+  openShifts: DashboardOpenShift[];
   dailyTrend: Array<{
     date: string;
     revenueCents: number;
