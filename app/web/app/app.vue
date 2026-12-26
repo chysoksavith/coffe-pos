@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const { locale } = useI18n();
 const { theme } = useTheme();
+useBranchAppearance();
 
 useHead({
   htmlAttrs: {
@@ -15,5 +16,6 @@ useHead({
   <NuxtLayout>
     <NuxtPage />
   </NuxtLayout>
+  <AdminBranchAppearanceDrawer />
   <UiToastContainer />
 </template>

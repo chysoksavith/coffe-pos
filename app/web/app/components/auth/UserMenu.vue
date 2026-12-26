@@ -15,13 +15,25 @@ const {
   user,
   isAdmin,
   isImpersonating,
+  hasPermission,
   fetchMe,
   logout,
   exitImpersonation,
 } = useAuth();
-const { loadBranches } = useActiveBranch();
+const { activeBranch, loadBranches } = useActiveBranch();
+const { openDrawer: openAppearanceDrawer } = useBranchAppearance();
 const toast = useToast();
 const { t } = useI18n();
+
+const canCustomizeAppearance = computed(
+  () => Boolean(activeBranch.value) && hasPermission('branch:manage'),
+);
+
+/** Opens the branch appearance sidebar and closes the profile dropdown. */
+function handleOpenAppearance() {
+  closeMenu();
+  openAppearanceDrawer();
+}
 
 const exiting = ref(false);
 
@@ -149,8 +161,11 @@ async function handleLogout() {
         </button>
       </div>
 
-      <ul v-if="isAdmin" class="p-1.5 flex flex-col gap-0.5">
-        <li>
+      <ul
+        v-if="isAdmin || canCustomizeAppearance"
+        class="p-1.5 flex flex-col gap-0.5"
+      >
+        <li v-if="isAdmin">
           <NuxtLink
             to="/admin"
             class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-base-content/80 hover:bg-base-200 hover:text-base-content transition-colors"
@@ -161,6 +176,16 @@ async function handleLogout() {
             />
             <span>{{ t('auth.adminDashboard') }}</span>
           </NuxtLink>
+        </li>
+        <li v-if="canCustomizeAppearance">
+          <button
+            type="button"
+            class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-base-content/80 hover:bg-base-200 hover:text-base-content transition-colors cursor-pointer text-left"
+            @click="handleOpenAppearance"
+          >
+            <i class="fa-solid fa-palette w-4 text-center text-xs text-primary" />
+            <span>{{ t('admin.branchAppearance') }}</span>
+          </button>
         </li>
       </ul>
 

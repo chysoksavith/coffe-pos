@@ -45,6 +45,8 @@ model Branch {
   taxRateBps      Int      @default(0)
   receiptHeader   String?
   receiptFooter   String?
+  primaryColor    String?
+  fontSize        String   @default("md")
   isActive        Boolean  @default(true)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt

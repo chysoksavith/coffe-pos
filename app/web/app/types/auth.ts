@@ -29,6 +29,8 @@ export interface AuthBranchSummary {
   isActive: boolean;
 }
 
+export type BranchFontSize = 'sm' | 'md' | 'lg';
+
 export interface ActiveBranchOption {
   id: string;
   code: string;
@@ -37,6 +39,8 @@ export interface ActiveBranchOption {
   currency: 'USD' | 'KHR';
   exchangeRateKhr: number;
   taxRateBps: number;
+  primaryColor?: string | null;
+  fontSize?: BranchFontSize;
   isActive: boolean;
   isDefault: boolean;
 }
@@ -55,6 +59,8 @@ export interface BranchItem {
   taxRateBps: number;
   receiptHeader: string | null;
   receiptFooter: string | null;
+  primaryColor: string | null;
+  fontSize: BranchFontSize;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;

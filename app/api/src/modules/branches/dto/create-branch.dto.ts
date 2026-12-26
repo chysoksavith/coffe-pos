@@ -6,9 +6,11 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
 
 export class CreateBranchDto {
@@ -74,6 +76,18 @@ export class CreateBranchDto {
   @IsString()
   @MaxLength(255)
   receiptFooter?: string;
+
+  @IsOptional()
+  @ValidateIf((_o, value) => value !== null && value !== '')
+  @IsString()
+  @Matches(/^#[0-9a-fA-F]{6}$/, {
+    message: 'primaryColor must be a 6-digit hex color (e.g. #6f4e37)',
+  })
+  primaryColor?: string | null;
+
+  @IsOptional()
+  @IsIn(['sm', 'md', 'lg'])
+  fontSize?: 'sm' | 'md' | 'lg';
 
   @IsOptional()
   @IsBoolean()

@@ -29,6 +29,8 @@ const BRANCH_SELECT = {
   taxRateBps: true,
   receiptHeader: true,
   receiptFooter: true,
+  primaryColor: true,
+  fontSize: true,
   isActive: true,
   createdAt: true,
   updatedAt: true,
@@ -100,6 +102,8 @@ export class BranchesService {
         currency: true,
         exchangeRateKhr: true,
         taxRateBps: true,
+        primaryColor: true,
+        fontSize: true,
         isActive: true,
       },
     });
@@ -154,6 +158,8 @@ export class BranchesService {
         taxRateBps: dto.taxRateBps ?? 0,
         receiptHeader: dto.receiptHeader?.trim() || null,
         receiptFooter: dto.receiptFooter?.trim() || null,
+        primaryColor: dto.primaryColor?.trim() || null,
+        fontSize: dto.fontSize ?? 'md',
         isActive: dto.isActive ?? true,
       },
       select: BRANCH_SELECT,
@@ -217,6 +223,10 @@ export class BranchesService {
         ...(dto.receiptFooter !== undefined
           ? { receiptFooter: dto.receiptFooter.trim() || null }
           : {}),
+        ...(dto.primaryColor !== undefined
+          ? { primaryColor: dto.primaryColor?.trim() || null }
+          : {}),
+        ...(dto.fontSize !== undefined ? { fontSize: dto.fontSize } : {}),
         ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
       },
       select: BRANCH_SELECT,
