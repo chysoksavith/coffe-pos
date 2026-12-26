@@ -55,10 +55,6 @@ const taxCents = computed(() =>
 
 const totalCents = computed(() => subtotalCents.value + taxCents.value);
 
-const taxPercent = computed(() =>
-  Number((props.taxRateBps / 100).toFixed(2)),
-);
-
 const tenderedUsdCents = computed(() =>
   Math.max(0, dollarsToCents(tenderedUsdInput.value || 0)),
 );
@@ -226,7 +222,7 @@ function handleNewOrder() {
     >
       <!-- Header -->
       <div
-        class="flex items-center justify-between gap-2 px-5 py-4 border-b border-base-300/80 shrink-0"
+        class="print:hidden flex items-center justify-between gap-2 px-5 py-4 border-b border-base-300/80 shrink-0"
       >
         <div class="flex items-center gap-2.5 min-w-0">
           <span
@@ -431,9 +427,11 @@ function handleNewOrder() {
         v-else
         class="flex-1 overflow-y-auto scrollbar-thin p-5 bg-base-200/40"
       >
-        <div
-          class="bg-base-100 rounded-2xl border border-base-300/80 p-5 shadow-xs font-mono text-xs text-base-content space-y-3"
-        >
+        <div id="pos-print-area">
+          <div
+            id="pos-print-receipt"
+            class="pos-print-slip pos-print-cut bg-base-100 rounded-2xl border border-base-300/80 p-5 shadow-xs font-mono text-xs text-base-content space-y-3"
+          >
           <div class="text-center border-b border-dashed border-base-300 pb-3">
             <p class="text-sm font-extrabold">{{ previewReceipt.branchName }}</p>
             <p class="text-[11px] opacity-65 mt-0.5">
@@ -492,14 +490,6 @@ function handleNewOrder() {
 
           <!-- Totals -->
           <div class="space-y-1">
-            <div class="flex justify-between opacity-75">
-              <span>{{ t('pos.subtotal') }}</span>
-              <span>{{ formatCentsUsd(previewReceipt.subtotalCents) }}</span>
-            </div>
-            <div class="flex justify-between opacity-75">
-              <span>{{ t('pos.tax', { rate: taxPercent }) }}</span>
-              <span>{{ formatCentsUsd(previewReceipt.taxCents) }}</span>
-            </div>
             <div
               class="flex justify-between text-sm font-extrabold pt-1.5 border-t border-dashed border-base-300"
             >
@@ -531,11 +521,69 @@ function handleNewOrder() {
             {{ t('pos.thankYouReceipt') }}
           </p>
         </div>
+
+          <!-- Slip 2: Barista Ticket (print-only, after thermal cut) -->
+          <div
+            id="pos-print-barista"
+            class="hidden print:block pos-print-slip font-mono text-xs space-y-2"
+          >
+            <div class="text-center border-b border-dashed border-base-300 pb-2">
+              <p class="text-xs font-extrabold uppercase tracking-wider">
+                {{ t('pos.baristaTicket') }}
+              </p>
+              <p class="text-sm font-extrabold mt-0.5">
+                {{ previewReceipt.orderNumber }} ·
+                {{
+                  previewReceipt.orderType === 'DINE_IN'
+                    ? t('pos.dineIn')
+                    : t('pos.takeaway')
+                }}
+              </p>
+              <p v-if="previewReceipt.customerName" class="text-[11px] font-bold">
+                {{ previewReceipt.customerName }}
+              </p>
+              <p class="text-[10px] opacity-75">
+                {{ previewReceipt.createdAt }}
+              </p>
+            </div>
+
+            <div class="space-y-2 pt-1">
+              <div
+                v-for="item in previewReceipt.items"
+                :key="`barista-${item.key}`"
+                class="border-b border-dotted border-base-300 pb-1.5"
+              >
+                <p class="text-xs font-extrabold">
+                  {{ item.quantity }}x {{ getLabel(item.product) }}
+                  <span v-if="item.variant">
+                    ({{ getLabel(item.variant) }})
+                  </span>
+                </p>
+                <p v-if="item.modifiers.length > 0" class="text-[11px] pl-2">
+                  +
+                  {{
+                    item.modifiers
+                      .map((m) =>
+                        getLabel({
+                          nameEn: m.optionNameEn,
+                          nameKm: m.optionNameKm,
+                        }),
+                      )
+                      .join(', ')
+                  }}
+                </p>
+                <p v-if="item.note" class="text-[11px] font-bold italic pl-2">
+                  * {{ item.note }}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- Footer Actions -->
       <div
-        class="p-4 border-t border-base-300/80 bg-base-100 flex items-center gap-2.5 shrink-0"
+        class="print:hidden p-4 border-t border-base-300/80 bg-base-100 flex items-center gap-2.5 shrink-0"
       >
         <template v-if="!previewReceipt">
           <UiButton

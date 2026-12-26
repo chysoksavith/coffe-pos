@@ -14,6 +14,7 @@ import { PermissionsGuard } from '../../common/guards/permissions.guard.js';
 import type { AuthenticatedUser } from '../../common/types/auth.types.js';
 import { sendList, sendSuccess } from '../../common/utils/api-response.js';
 import { CreateOrderDto } from './dto/create-order.dto.js';
+import { DashboardSummaryQueryDto } from './dto/dashboard-summary-query.dto.js';
 import { ListOrdersQueryDto } from './dto/list-orders-query.dto.js';
 import { VoidOrderDto } from './dto/void-order.dto.js';
 import { OrdersService } from './orders.service.js';
@@ -32,6 +33,17 @@ export class OrdersController {
   ) {
     const order = await this.ordersService.createOrder(dto, user);
     return sendSuccess(order, 'Order created');
+  }
+
+  /** Returns branch-scoped business overview KPIs, sales trend, payment split, and top products. */
+  @Get('dashboard')
+  @RequirePermissions('order:read')
+  async getDashboard(
+    @Query() query: DashboardSummaryQueryDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const summary = await this.ordersService.getDashboardSummary(query, user);
+    return sendSuccess(summary, 'Dashboard summary fetched');
   }
 
   /** Lists branch-scoped orders with pagination and filters. */

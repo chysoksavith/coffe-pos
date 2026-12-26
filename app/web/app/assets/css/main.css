@@ -64,3 +64,83 @@ html[lang="km"] body {
 .scrollbar-none::-webkit-scrollbar {
   display: none;
 }
+
+@media print {
+  @page {
+    size: 80mm auto;
+    margin: 2mm;
+  }
+
+  html,
+  body,
+  #__nuxt {
+    height: auto !important;
+    min-height: 0 !important;
+    width: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  /* Hide everything except the modal/ancestor chain containing #pos-print-area */
+  body * {
+    visibility: hidden !important;
+  }
+
+  .modal:has(#pos-print-area),
+  .modal-box:has(#pos-print-area),
+  *:has(> #pos-print-area),
+  *:has(> * > #pos-print-area) {
+    position: static !important;
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    transform: none !important;
+  }
+
+  #pos-print-area,
+  #pos-print-area * {
+    visibility: visible !important;
+    color: #000000 !important;
+  }
+
+  #pos-print-area {
+    position: static !important;
+    display: block !important;
+    width: 76mm !important;
+    max-width: 76mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  #pos-print-barista {
+    display: block !important;
+  }
+
+  .pos-print-slip {
+    width: 76mm !important;
+    max-width: 76mm !important;
+    margin: 0 !important;
+    padding: 2mm !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    font-size: 11px !important;
+    line-height: 1.35 !important;
+  }
+
+  .pos-print-cut {
+    break-after: page;
+    page-break-after: always;
+  }
+}

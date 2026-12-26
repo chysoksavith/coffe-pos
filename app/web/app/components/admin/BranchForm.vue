@@ -78,17 +78,12 @@ watch(
   },
 );
 
-const taxPercentDisplay = computed(() => {
-  const bps = Number(form.taxRateBps) || 0;
-  return (bps / 100).toFixed(2).replace(/\.00$/, '');
-});
-
 /** Emits normalized branch form values to the parent page. */
 function handleSubmit() {
   emit('submit', {
     ...form,
     exchangeRateKhr: Number(form.exchangeRateKhr) || 4100,
-    taxRateBps: Number(form.taxRateBps) || 0,
+    taxRateBps: 0,
   });
 }
 </script>
@@ -217,16 +212,6 @@ function handleSubmit() {
           type="number"
           min="1"
           max="100000"
-          step="1"
-          required
-        />
-        <FormInput
-          v-model.number="form.taxRateBps"
-          :label="t('admin.branchTaxRateBps')"
-          :hint="t('admin.branchTaxRateHint', { percent: taxPercentDisplay })"
-          type="number"
-          min="0"
-          max="10000"
           step="1"
           required
         />

@@ -73,6 +73,14 @@ function getStatusLabel(status: OrderStatus): string {
   return t('orders.statusRefunded');
 }
 
+/** Returns localized label for a payment method. */
+function getPaymentLabel(method?: string): string {
+  if (method === 'CASH') return t('pos.payCash');
+  if (method === 'KHQR') return t('pos.payKhqr');
+  if (method === 'CARD') return t('pos.payCard');
+  return '—';
+}
+
 /** Returns localized display name for an order item or modifier. */
 function getLocalizedName(entry: { nameEn: string; nameKm: string | null }) {
   return locale.value === 'km' && entry.nameKm ? entry.nameKm : entry.nameEn;
@@ -167,7 +175,7 @@ onMounted(() => {
         size="sm"
         icon="fa-solid fa-cash-register text-xs"
       >
-        {{ t('admin.posTerminal') }}
+        {{ t('pos.terminalTitle') }}
       </UiButton>
     </div>
 
@@ -257,7 +265,7 @@ onMounted(() => {
                 </UiBadge>
               </td>
               <td class="text-xs font-semibold">
-                {{ order.payments[0]?.method ?? '—' }}
+                {{ getPaymentLabel(order.payments[0]?.method) }}
               </td>
               <td class="text-right tabular-nums">
                 <div class="font-bold text-base-content">

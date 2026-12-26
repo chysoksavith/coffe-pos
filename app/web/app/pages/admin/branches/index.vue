@@ -77,11 +77,6 @@ async function confirmDeleteBranch() {
   }
 }
 
-/** Formats basis points (e.g. 1000) into a clean percentage label (e.g. 10%). */
-function formatTax(bps: number): string {
-  return `${(bps / 100).toFixed(2).replace(/\.00$/, '')}%`;
-}
-
 onMounted(() => {
   void loadBranches();
 });
@@ -144,7 +139,6 @@ onMounted(() => {
             <th>{{ t('admin.branchName') }}</th>
             <th>{{ t('admin.branchCurrency') }}</th>
             <th>{{ t('admin.branchExchangeRate') }}</th>
-            <th>{{ t('admin.branchTaxRateBps') }}</th>
             <th>{{ t('admin.users') }}</th>
             <th>{{ t('common.active') }}</th>
             <th v-if="canManageBranch" class="text-right">
@@ -155,7 +149,7 @@ onMounted(() => {
         <tbody>
           <tr v-if="loading">
             <td
-              :colspan="canManageBranch ? 8 : 7"
+              :colspan="canManageBranch ? 7 : 6"
               class="text-center py-8 text-base-content/60"
             >
               <span class="loading loading-spinner loading-sm mr-2" />
@@ -164,7 +158,7 @@ onMounted(() => {
           </tr>
           <tr v-else-if="branches.length === 0">
             <td
-              :colspan="canManageBranch ? 8 : 7"
+              :colspan="canManageBranch ? 7 : 6"
               class="text-center py-8 text-base-content/60"
             >
               {{ t('common.noData') }}
@@ -192,9 +186,6 @@ onMounted(() => {
             </td>
             <td class="font-mono text-xs text-base-content/80">
               {{ branch.exchangeRateKhr.toLocaleString() }} ៛
-            </td>
-            <td class="font-mono text-xs text-base-content/80">
-              {{ formatTax(branch.taxRateBps) }}
             </td>
             <td class="text-xs text-base-content/75">
               {{ t('admin.staffCount', { count: branch._count.users }) }}

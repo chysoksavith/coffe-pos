@@ -75,7 +75,7 @@ const exchangeRateKhr = computed(
   () => menuData.value?.branch.exchangeRateKhr ?? 4100,
 );
 
-const taxRateBps = computed(() => menuData.value?.branch.taxRateBps ?? 0);
+const taxRateBps = computed(() => 0);
 
 const cartTotalCount = computed(() =>
   cartItems.value.reduce((sum, item) => sum + item.quantity, 0),

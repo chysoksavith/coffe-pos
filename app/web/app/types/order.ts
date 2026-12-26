@@ -82,3 +82,45 @@ export interface OrderRecord {
   items: OrderItemRecord[];
   payments: OrderPaymentRecord[];
 }
+
+export interface DashboardRecentOrder {
+  id: string;
+  orderNumber: string;
+  customerName: string | null;
+  totalCents: number;
+  status: OrderStatus;
+  createdAt: string;
+}
+
+export interface DashboardSummary {
+  kpis: {
+    todayRevenueCents: number;
+    todayOrdersCount: number;
+    todayAvgTicketCents: number;
+    periodRevenueCents: number;
+    periodOrdersCount: number;
+    periodVoidedCount: number;
+    openShiftsCount: number;
+    activeCustomersCount: number;
+  };
+  dailyTrend: Array<{
+    date: string;
+    revenueCents: number;
+    ordersCount: number;
+  }>;
+  categoryBreakdown: Array<{
+    categoryId: string;
+    nameEn: string;
+    nameKm: string | null;
+    quantity: number;
+    revenueCents: number;
+  }>;
+  topProducts: Array<{
+    productId: string;
+    productNameEn: string;
+    productNameKm: string | null;
+    quantity: number;
+    revenueCents: number;
+  }>;
+  recentOrders: DashboardRecentOrder[];
+}

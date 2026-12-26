@@ -1526,7 +1526,25 @@
               "host": ["{{baseUrl}}"],
               "path": ["orders"]
             },
-            "description": "Creates a branch-scoped POS order with server-side price/tax validation and payment. Requires `order:create`."
+            "description": "Creates a branch-scoped POS order with server-side price validation and payment. Requires `order:create`."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Dashboard Summary",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/orders/dashboard?days=7",
+              "host": ["{{baseUrl}}"],
+              "path": ["orders", "dashboard"],
+              "query": [
+                { "key": "days", "value": "7" },
+                { "key": "branchId", "value": "{{branchId}}", "disabled": true }
+              ]
+            },
+            "description": "Returns branch-scoped KPIs, daily sales trend, category breakdown, top products, and recent orders. Requires `order:read`."
           },
           "response": []
         },

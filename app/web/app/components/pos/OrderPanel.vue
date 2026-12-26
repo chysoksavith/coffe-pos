@@ -70,10 +70,6 @@ const taxCents = computed(() =>
 
 const totalCents = computed(() => subtotalCents.value + taxCents.value);
 
-const taxPercent = computed(() =>
-  Number((props.taxRateBps / 100).toFixed(2)),
-);
-
 const paymentMethods = computed(() => [
   {
     id: 'CASH' as const,
@@ -390,17 +386,7 @@ function handleConfirmClear() {
       class="p-4 border-t border-base-300/80 bg-base-200/40 shrink-0 space-y-3.5"
     >
       <div class="space-y-1.5 text-xs">
-        <div class="flex items-center justify-between text-base-content/70">
-          <span>{{ t('pos.subtotal') }}</span>
-          <span class="font-medium">{{ formatCentsUsd(subtotalCents) }}</span>
-        </div>
-        <div class="flex items-center justify-between text-base-content/70">
-          <span>{{ t('pos.tax', { rate: taxPercent }) }}</span>
-          <span class="font-medium">{{ formatCentsUsd(taxCents) }}</span>
-        </div>
-        <div
-          class="pt-2 mt-2 border-t border-base-300/80 flex items-baseline justify-between"
-        >
+        <div class="flex items-baseline justify-between">
           <span class="text-sm font-bold text-base-content">
             {{ t('pos.total') }}
           </span>

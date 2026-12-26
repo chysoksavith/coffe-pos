@@ -15,12 +15,14 @@ import {
   OrderType,
   PaymentMethod,
   PaymentStatus,
+  Prisma,
   ShiftStatus,
-  type Prisma,
 } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { ActivityLogsService } from '../activity-logs/activity-logs.service.js';
+import { TelegramService } from '../error-logs/telegram.service.js';
 import type { CreateOrderDto } from './dto/create-order.dto.js';
+import type { DashboardSummaryQueryDto } from './dto/dashboard-summary-query.dto.js';
 import type { ListOrdersQueryDto } from './dto/list-orders-query.dto.js';
 import type { VoidOrderDto } from './dto/void-order.dto.js';
 
@@ -56,18 +58,23 @@ const ORDER_INCLUDE = {
   },
 } satisfies Prisma.OrderInclude;
 
+const SHOP_TIMEZONE = 'Asia/Phnom_Penh';
+const SHOP_UTC_OFFSET_MS = 7 * 60 * 60 * 1000;
+
 @Injectable()
 export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly activityLogsService?: ActivityLogsService,
+    @Optional() private readonly telegramService?: TelegramService,
   ) {}
 
-  /** Formats the next per-branch sequential order number (e.g. ORD-0001). */
+  /** Locks the branch row and formats the next per-branch sequential order number (e.g. ORD-0001). */
   private async nextOrderNumber(
     tx: Prisma.TransactionClient,
     branchId: string,
   ): Promise<string> {
+    await tx.$queryRaw`SELECT id FROM "Branch" WHERE id = ${branchId} FOR UPDATE`;
     const last = await tx.order.findFirst({
       where: { branchId },
       orderBy: { createdAt: 'desc' },
@@ -291,8 +298,8 @@ export class OrdersService {
         });
       }
 
-      const taxCents = Math.round((subtotalCents * branch.taxRateBps) / 10000);
-      const totalCents = subtotalCents + taxCents;
+      const taxCents = 0;
+      const totalCents = subtotalCents;
 
       const method = dto.payment.method;
       let tenderedUsdCents = totalCents;
@@ -325,7 +332,7 @@ export class OrdersService {
           orderType: dto.orderType ?? OrderType.DINE_IN,
           status: OrderStatus.COMPLETED,
           subtotalCents,
-          taxRateBps: branch.taxRateBps,
+          taxRateBps: 0,
           taxCents,
           totalCents,
           exchangeRateKhr: branch.exchangeRateKhr,
@@ -379,7 +386,226 @@ export class OrdersService {
       },
     });
 
+    void this.telegramService?.sendOrderAlert({
+      orderNumber: created.orderNumber,
+      branchName: created.branch.name,
+      branchCode: created.branch.code,
+      orderType: created.orderType,
+      cashierName: created.cashier.name,
+      customerName: created.customerName ?? 'Walk-In Customer',
+      paymentMethod: created.payments[0]?.method ?? dto.payment.method,
+      subtotalCents: created.subtotalCents,
+      taxCents: created.taxCents,
+      totalCents: created.totalCents,
+      exchangeRateKhr: created.exchangeRateKhr,
+      items: created.items,
+    });
+
     return created;
+  }
+
+  /** Formats a UTC timestamp as a YYYY-MM-DD key in the shop timezone (Asia/Phnom_Penh). */
+  private toShopDateKey(date: Date): string {
+    const shifted = new Date(date.getTime() + SHOP_UTC_OFFSET_MS);
+    const y = shifted.getUTCFullYear();
+    const m = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(shifted.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  /** Builds a parameterized SQL fragment matching the branch-scoped Prisma filter. */
+  private buildBranchSqlFilter(
+    branchWhere: { branchId?: string | { in: string[] } },
+  ): Prisma.Sql {
+    const scope = branchWhere.branchId;
+    if (!scope) {
+      return Prisma.empty;
+    }
+    if (typeof scope === 'string') {
+      return Prisma.sql`AND o."branchId" = ${scope}`;
+    }
+    if (scope.in.length === 0) {
+      return Prisma.sql`AND FALSE`;
+    }
+    return Prisma.sql`AND o."branchId" IN (${Prisma.join(scope.in)})`;
+  }
+
+  /** Computes branch-scoped sales KPIs, daily trend, category sales, and top products via SQL aggregation. */
+  async getDashboardSummary(
+    query: DashboardSummaryQueryDto,
+    actor: AuthenticatedUser,
+  ) {
+    const days = query.days ?? 7;
+    const branchWhere = buildBranchScopedWhere(actor, query.branchId);
+    const branchSql = this.buildBranchSqlFilter(branchWhere);
+
+    const nowShifted = new Date(Date.now() + SHOP_UTC_OFFSET_MS);
+    const todayStartUtcMs =
+      Date.UTC(
+        nowShifted.getUTCFullYear(),
+        nowShifted.getUTCMonth(),
+        nowShifted.getUTCDate(),
+      ) - SHOP_UTC_OFFSET_MS;
+    const todayStart = new Date(todayStartUtcMs);
+    const periodStart = new Date(
+      todayStartUtcMs - (days - 1) * 24 * 60 * 60 * 1000,
+    );
+    const todayKey = this.toShopDateKey(todayStart);
+
+    const [
+      dailyRows,
+      topProducts,
+      categoryBreakdown,
+      recentOrders,
+      openShiftsCount,
+      activeCustomersCount,
+    ] = await Promise.all([
+      this.prisma.$queryRaw<
+        Array<{
+          date: string;
+          revenueCents: number;
+          ordersCount: number;
+          voidedCount: number;
+        }>
+      >(Prisma.sql`
+        SELECT
+          to_char((o."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE ${SHOP_TIMEZONE}, 'YYYY-MM-DD') AS "date",
+          COALESCE(SUM(CASE WHEN o."status" = 'COMPLETED' THEN o."totalCents" ELSE 0 END), 0)::int AS "revenueCents",
+          COUNT(*) FILTER (WHERE o."status" = 'COMPLETED')::int AS "ordersCount",
+          COUNT(*) FILTER (WHERE o."status" <> 'COMPLETED')::int AS "voidedCount"
+        FROM "Order" o
+        WHERE o."createdAt" >= ${periodStart}
+          ${branchSql}
+        GROUP BY 1
+        ORDER BY 1 ASC
+      `),
+      this.prisma.$queryRaw<
+        Array<{
+          productId: string;
+          productNameEn: string;
+          productNameKm: string | null;
+          quantity: number;
+          revenueCents: number;
+        }>
+      >(Prisma.sql`
+        SELECT
+          oi."productId" AS "productId",
+          MAX(oi."productNameEn") AS "productNameEn",
+          MAX(oi."productNameKm") AS "productNameKm",
+          COALESCE(SUM(oi."quantity"), 0)::int AS "quantity",
+          COALESCE(SUM(oi."lineTotalCents"), 0)::int AS "revenueCents"
+        FROM "OrderItem" oi
+        INNER JOIN "Order" o ON o."id" = oi."orderId"
+        WHERE o."status" = 'COMPLETED'
+          AND o."createdAt" >= ${periodStart}
+          ${branchSql}
+        GROUP BY oi."productId"
+        ORDER BY "quantity" DESC, "revenueCents" DESC
+        LIMIT 5
+      `),
+      this.prisma.$queryRaw<
+        Array<{
+          categoryId: string;
+          nameEn: string;
+          nameKm: string | null;
+          quantity: number;
+          revenueCents: number;
+        }>
+      >(Prisma.sql`
+        SELECT
+          c."id" AS "categoryId",
+          c."nameEn" AS "nameEn",
+          c."nameKm" AS "nameKm",
+          COALESCE(SUM(oi."quantity"), 0)::int AS "quantity",
+          COALESCE(SUM(oi."lineTotalCents"), 0)::int AS "revenueCents"
+        FROM "OrderItem" oi
+        INNER JOIN "Order" o ON o."id" = oi."orderId"
+        INNER JOIN "Product" p ON p."id" = oi."productId"
+        INNER JOIN "Category" c ON c."id" = p."categoryId"
+        WHERE o."status" = 'COMPLETED'
+          AND o."createdAt" >= ${periodStart}
+          ${branchSql}
+        GROUP BY c."id", c."nameEn", c."nameKm"
+        ORDER BY "quantity" DESC, "revenueCents" DESC
+      `),
+      this.prisma.order.findMany({
+        where: branchWhere,
+        select: {
+          id: true,
+          orderNumber: true,
+          customerName: true,
+          totalCents: true,
+          status: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+      }),
+      this.prisma.shift.count({
+        where: { ...branchWhere, status: ShiftStatus.OPEN },
+      }),
+      this.prisma.customer.count({
+        where: { isActive: true, isWalkIn: false },
+      }),
+    ]);
+
+    const dailyMap = new Map<
+      string,
+      { date: string; revenueCents: number; ordersCount: number }
+    >();
+    for (let i = 0; i < days; i += 1) {
+      const key = this.toShopDateKey(
+        new Date(periodStart.getTime() + i * 24 * 60 * 60 * 1000),
+      );
+      dailyMap.set(key, { date: key, revenueCents: 0, ordersCount: 0 });
+    }
+
+    let todayRevenueCents = 0;
+    let todayOrdersCount = 0;
+    let periodRevenueCents = 0;
+    let periodOrdersCount = 0;
+    let periodVoidedCount = 0;
+
+    for (const row of dailyRows) {
+      const revenueCents = Number(row.revenueCents) || 0;
+      const ordersCount = Number(row.ordersCount) || 0;
+      const voidedCount = Number(row.voidedCount) || 0;
+
+      periodRevenueCents += revenueCents;
+      periodOrdersCount += ordersCount;
+      periodVoidedCount += voidedCount;
+
+      if (row.date === todayKey) {
+        todayRevenueCents += revenueCents;
+        todayOrdersCount += ordersCount;
+      }
+
+      const bucket = dailyMap.get(row.date);
+      if (bucket) {
+        bucket.revenueCents += revenueCents;
+        bucket.ordersCount += ordersCount;
+      }
+    }
+
+    return {
+      kpis: {
+        todayRevenueCents,
+        todayOrdersCount,
+        todayAvgTicketCents:
+          todayOrdersCount > 0
+            ? Math.round(todayRevenueCents / todayOrdersCount)
+            : 0,
+        periodRevenueCents,
+        periodOrdersCount,
+        periodVoidedCount,
+        openShiftsCount,
+        activeCustomersCount,
+      },
+      dailyTrend: Array.from(dailyMap.values()),
+      categoryBreakdown,
+      topProducts,
+      recentOrders,
+    };
   }
 
   /** Lists branch-scoped orders with optional shift, customer, status, and search filters. */
@@ -444,7 +670,18 @@ export class OrdersService {
       }
       assertBranchAccess(actor, existing.branchId);
 
-      if (existing.status !== OrderStatus.COMPLETED) {
+      const nextOrderStatus =
+        targetStatus === 'REFUNDED' ? OrderStatus.REFUNDED : OrderStatus.VOIDED;
+      const claimed = await tx.order.updateMany({
+        where: { id, status: OrderStatus.COMPLETED },
+        data: {
+          status: nextOrderStatus,
+          voidedAt: new Date(),
+          voidedById: actor.id,
+          voidReason: dto.reason.trim(),
+        },
+      });
+      if (claimed.count === 0) {
         throw new BadRequestException(
           `Only completed orders can be ${targetStatus.toLowerCase()}`,
         );
@@ -460,17 +697,8 @@ export class OrdersService {
         data: { status: paymentStatus },
       });
 
-      return tx.order.update({
+      return tx.order.findUniqueOrThrow({
         where: { id },
-        data: {
-          status:
-            targetStatus === 'REFUNDED'
-              ? OrderStatus.REFUNDED
-              : OrderStatus.VOIDED,
-          voidedAt: new Date(),
-          voidedById: actor.id,
-          voidReason: dto.reason.trim(),
-        },
         include: ORDER_INCLUDE,
       });
     });
