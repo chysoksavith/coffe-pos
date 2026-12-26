@@ -2,7 +2,9 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { ActivityLogsService } from '../activity-logs/activity-logs.service.js';
 import type { AuthenticatedUser } from '../../common/types/auth.types.js';
 import {
   assertBranchAccess,
@@ -41,7 +43,10 @@ const BRANCH_SELECT = {
 
 @Injectable()
 export class BranchesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly activityLogsService?: ActivityLogsService,
+  ) {}
 
   /** Lists paginated branches scoped to the user's assigned branches unless cross-branch admin. */
   async listBranches(query: ListBranchesQueryDto, actor: AuthenticatedUser) {
@@ -144,7 +149,7 @@ export class BranchesService {
       throw new ConflictException(`Branch code "${code}" already exists`);
     }
 
-    return this.prisma.branch.create({
+    const created = await this.prisma.branch.create({
       data: {
         code,
         name: dto.name.trim(),
@@ -164,6 +169,15 @@ export class BranchesService {
       },
       select: BRANCH_SELECT,
     });
+
+    void this.activityLogsService?.record({
+      action: 'BRANCH_CREATED',
+      targetType: 'Branch',
+      targetId: created.id,
+      summary: `Created branch ${created.code} (${created.name})`,
+    });
+
+    return created;
   }
 
   /** Updates branch settings after verifying access and code uniqueness. */
@@ -198,7 +212,7 @@ export class BranchesService {
       }
     }
 
-    return this.prisma.branch.update({
+    const updated = await this.prisma.branch.update({
       where: { id },
       data: {
         ...(normalizedCode !== undefined ? { code: normalizedCode } : {}),
@@ -231,6 +245,23 @@ export class BranchesService {
       },
       select: BRANCH_SELECT,
     });
+
+    void this.activityLogsService?.record({
+      userId: actor.id,
+      action: 'BRANCH_UPDATED',
+      targetType: 'Branch',
+      targetId: updated.id,
+      summary: `Updated branch ${updated.code} (${updated.name})`,
+      metadata: {
+        code: updated.code,
+        currency: updated.currency,
+        taxRateBps: updated.taxRateBps,
+        exchangeRateKhr: updated.exchangeRateKhr,
+        isActive: updated.isActive,
+      },
+    });
+
+    return updated;
   }
 
   /** Atomically deletes a branch that has no assigned staff members. */
@@ -255,6 +286,15 @@ export class BranchesService {
       }
 
       await tx.branch.delete({ where: { id } });
+
+      void this.activityLogsService?.record({
+        userId: actor.id,
+        action: 'BRANCH_DELETED',
+        targetType: 'Branch',
+        targetId: id,
+        summary: `Deleted branch ${id}`,
+      });
+
       return { id };
     });
   }

@@ -7,8 +7,10 @@ import { AppService } from './app.service.js';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
 import { RateLimitGuard } from './common/guards/rate-limit.guard.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { ActivityLogsModule } from './modules/activity-logs/activity-logs.module.js';
 import { BranchesModule } from './modules/branches/branches.module.js';
 import { CategoriesModule } from './modules/categories/categories.module.js';
+import { ErrorLogsModule } from './modules/error-logs/error-logs.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { ModifiersModule } from './modules/modifiers/modifiers.module.js';
 import { ProductsModule } from './modules/products/products.module.js';
@@ -34,6 +36,8 @@ export function isObserveEnabled(): boolean {
       isGlobal: true,
     }),
     PrismaModule,
+    ActivityLogsModule,
+    ErrorLogsModule,
     AuthModule,
     BranchesModule,
     CategoriesModule,

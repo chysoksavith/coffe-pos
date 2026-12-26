@@ -43,6 +43,26 @@ export const PERMISSIONS = [
     group: 'shifts',
     description: 'Open and close cash drawer shifts and record petty cash movements',
   },
+  {
+    key: 'error-log:read',
+    group: 'monitoring',
+    description: 'View API and Web error logs and monitoring stats',
+  },
+  {
+    key: 'error-log:manage',
+    group: 'monitoring',
+    description: 'Clean up or clear recorded error logs',
+  },
+  {
+    key: 'activity-log:read',
+    group: 'monitoring',
+    description: 'View audit and activity logs and monitoring stats',
+  },
+  {
+    key: 'activity-log:manage',
+    group: 'monitoring',
+    description: 'Clean up or clear recorded activity logs',
+  },
 ] as const;
 
 export const ROLE_PERMISSION_PRESETS: Record<string, readonly string[]> = {

@@ -5,10 +5,12 @@ import {
   Injectable,
   InternalServerErrorException,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import argon2 from 'argon2';
+import { ActivityLogsService } from '../activity-logs/activity-logs.service.js';
 import {
   AUTH_USER_SELECT,
   mapPermissions,
@@ -33,6 +35,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    @Optional() private readonly activityLogsService?: ActivityLogsService,
   ) {}
 
   /** Registers a new user with the default role when public registration is enabled. */
@@ -76,6 +79,14 @@ export class AuthService {
       sub: user.id,
       email: user.email,
       tv: user.tokenVersion ?? 0,
+    });
+
+    void this.activityLogsService?.record({
+      userId: user.id,
+      action: 'AUTH_REGISTER',
+      targetType: 'User',
+      targetId: user.id,
+      summary: `Registered account ${user.email}`,
     });
 
     return {
@@ -128,6 +139,14 @@ export class AuthService {
         ? await this.jwtService.signAsync(payload, { expiresIn: '1d' })
         : await this.jwtService.signAsync(payload);
 
+    void this.activityLogsService?.record({
+      userId: user.id,
+      action: 'AUTH_LOGIN',
+      targetType: 'User',
+      targetId: user.id,
+      summary: `Signed in as ${user.email}`,
+    });
+
     return {
       accessToken,
       user: this.formatAuthUser(user),
@@ -167,6 +186,14 @@ export class AuthService {
       },
     });
 
+    void this.activityLogsService?.record({
+      userId,
+      action: 'AUTH_PASSWORD_CHANGED',
+      targetType: 'User',
+      targetId: userId,
+      summary: 'Changed account password',
+    });
+
     return { id: userId };
   }
 
@@ -176,6 +203,14 @@ export class AuthService {
     await this.prisma.user.update({
       where: { id: userIdToRevoke },
       data: { tokenVersion: { increment: 1 } },
+    });
+
+    void this.activityLogsService?.record({
+      userId: userIdToRevoke,
+      action: 'AUTH_LOGOUT',
+      targetType: 'User',
+      targetId: userIdToRevoke,
+      summary: `Signed out (${actor.email})`,
     });
 
     return { loggedOut: true };
@@ -253,6 +288,15 @@ export class AuthService {
       },
       { expiresIn: '2h' },
     );
+
+    void this.activityLogsService?.record({
+      userId: actor.id,
+      action: 'AUTH_IMPERSONATE',
+      targetType: 'User',
+      targetId: target.id,
+      summary: `${actor.email} impersonated ${target.email}`,
+      metadata: { targetEmail: target.email },
+    });
 
     return {
       accessToken,

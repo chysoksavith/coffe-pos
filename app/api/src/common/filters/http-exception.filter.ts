@@ -5,8 +5,10 @@ import {
   HttpException,
   HttpStatus,
   Logger,
+  Optional,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
+import { ErrorLogsService } from '../../modules/error-logs/error-logs.service.js';
 import { sendError } from '../utils/api-response.js';
 
 interface PrismaLikeError extends Error {
@@ -17,9 +19,15 @@ interface PrismaLikeError extends Error {
 export class HttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(HttpExceptionFilter.name);
 
+  constructor(
+    @Optional() private readonly errorLogsService?: ErrorLogsService,
+  ) {}
+
   /** Converts HTTP, Prisma, and unexpected errors into sanitized JSON error responses. */
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
+    const request =
+      typeof ctx.getRequest === 'function' ? ctx.getRequest<Request>() : undefined;
     const response = ctx.getResponse<Response>();
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
@@ -56,6 +64,23 @@ export class HttpExceptionFilter implements ExceptionFilter {
       this.logger.error(exception.message, exception.stack);
     } else {
       this.logger.error('Unhandled non-Error exception', String(exception));
+    }
+
+    if (status >= HttpStatus.INTERNAL_SERVER_ERROR && this.errorLogsService) {
+      const errorObj = exception instanceof Error ? exception : null;
+      const actor = (request as { user?: { id?: string; sub?: string } } | undefined)?.user;
+      void this.errorLogsService
+        .recordError({
+          source: 'API',
+          level: 'ERROR',
+          statusCode: status,
+          method: request?.method,
+          path: request?.originalUrl ?? request?.url,
+          message: errorObj?.message || message,
+          stack: errorObj?.stack,
+          userId: actor?.id ?? actor?.sub,
+        })
+        .catch(() => undefined);
     }
 
     response.status(status).json(sendError(message, errors));

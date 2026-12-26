@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { ActivityLogsService } from '../activity-logs/activity-logs.service.js';
 import type { AuthenticatedUser } from '../../common/types/auth.types.js';
 import { assertBranchAccess } from '../../common/utils/branch-access.js';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -8,7 +9,10 @@ import type { UpdateBranchProductDto } from './dto/update-branch-product.dto.js'
 
 @Injectable()
 export class BranchMenuService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly activityLogsService?: ActivityLogsService,
+  ) {}
 
   /** Returns the branch-scoped merged menu catalog with per-branch availability and price overrides. */
   async getBranchMenu(
@@ -176,6 +180,21 @@ export class BranchMenuService {
         isAvailable: dto.isAvailable ?? true,
         outOfStock: dto.outOfStock ?? false,
         priceCentsOverride: dto.priceCentsOverride ?? null,
+      },
+    });
+
+    void this.activityLogsService?.record({
+      userId: actor.id,
+      action: 'BRANCH_PRODUCT_UPDATED',
+      targetType: 'BranchProduct',
+      targetId: `${branchId}:${productId}`,
+      summary: `Updated branch menu override for product ${productId} in branch ${branchId}`,
+      metadata: {
+        branchId,
+        productId,
+        isAvailable: saved.isAvailable,
+        outOfStock: saved.outOfStock,
+        priceCentsOverride: saved.priceCentsOverride,
       },
     });
 

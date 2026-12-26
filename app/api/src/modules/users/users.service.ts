@@ -5,8 +5,10 @@ import {
   Injectable,
   InternalServerErrorException,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import argon2 from 'argon2';
+import { ActivityLogsService } from '../activity-logs/activity-logs.service.js';
 import {
   mapPermissions,
   type AuthenticatedUser,
@@ -72,7 +74,10 @@ const ROLE_WITH_PERMISSIONS_SELECT = {
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly activityLogsService?: ActivityLogsService,
+  ) {}
 
   /** Returns a paginated list of users scoped to the actor's accessible branches (all for super-admin). */
   async listUsers(query: ListUsersQueryDto, actor: AuthenticatedUser) {
@@ -194,7 +199,7 @@ export class UsersService {
 
     const passwordHash = await argon2.hash(dto.password);
 
-    return this.prisma.user.create({
+    const created = await this.prisma.user.create({
       data: {
         email,
         name: dto.name.trim(),
@@ -215,13 +220,24 @@ export class UsersService {
       },
       select: USER_PUBLIC_SELECT,
     });
+
+    void this.activityLogsService?.record({
+      userId: actor.id,
+      action: 'USER_CREATED',
+      targetType: 'User',
+      targetId: created.id,
+      summary: `Created user ${created.email} (${created.role.name})`,
+      metadata: { roleId, roleName: created.role.name, branchIds },
+    });
+
+    return created;
   }
 
   /** Updates a user's profile fields after verifying branch access and role hierarchy. */
   async updateUser(id: string, dto: UpdateUserDto, actor: AuthenticatedUser) {
     await this.assertCanManageTargetUser(id, actor);
 
-    return this.prisma.user.update({
+    const updated = await this.prisma.user.update({
       where: { id },
       data: {
         ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
@@ -232,6 +248,16 @@ export class UsersService {
       },
       select: USER_PUBLIC_SELECT,
     });
+
+    void this.activityLogsService?.record({
+      userId: actor.id,
+      action: 'USER_UPDATED',
+      targetType: 'User',
+      targetId: updated.id,
+      summary: `Updated user profile ${updated.email}`,
+    });
+
+    return updated;
   }
 
   /** Atomically updates a user's role while preventing privilege escalation and last-admin demotion. */
@@ -286,11 +312,22 @@ export class UsersService {
         }
       }
 
-      return tx.user.update({
+      const updated = await tx.user.update({
         where: { id: targetUserId },
         data: { roleId: targetRole.id },
         select: USER_PUBLIC_SELECT,
       });
+
+      void this.activityLogsService?.record({
+        userId: actor.id,
+        action: 'USER_ROLE_CHANGED',
+        targetType: 'User',
+        targetId: updated.id,
+        summary: `Changed role for ${updated.email} from ${targetUser.role.name} to ${targetRole.name}`,
+        metadata: { fromRole: targetUser.role.name, toRole: targetRole.name },
+      });
+
+      return updated;
     });
   }
 
@@ -306,7 +343,7 @@ export class UsersService {
 
     await this.assertCanManageTargetUser(targetUserId, actor);
 
-    return this.prisma.user.update({
+    const updated = await this.prisma.user.update({
       where: { id: targetUserId },
       data: {
         isActive: dto.isActive,
@@ -314,6 +351,17 @@ export class UsersService {
       },
       select: USER_PUBLIC_SELECT,
     });
+
+    void this.activityLogsService?.record({
+      userId: actor.id,
+      action: 'USER_STATUS_TOGGLED',
+      targetType: 'User',
+      targetId: updated.id,
+      summary: `${dto.isActive ? 'Enabled' : 'Disabled'} user ${updated.email}`,
+      metadata: { isActive: dto.isActive },
+    });
+
+    return updated;
   }
 
   /** Resets a staff member's password and revokes all of their active JWT sessions. */
@@ -333,6 +381,14 @@ export class UsersService {
       },
     });
 
+    void this.activityLogsService?.record({
+      userId: actor.id,
+      action: 'USER_PASSWORD_RESET',
+      targetType: 'User',
+      targetId: targetUserId,
+      summary: `Reset password for user ${targetUserId}`,
+    });
+
     return { id: targetUserId };
   }
 
@@ -349,6 +405,15 @@ export class UsersService {
     }
 
     await this.prisma.user.delete({ where: { id: targetUserId } });
+
+    void this.activityLogsService?.record({
+      userId: actor.id,
+      action: 'USER_DELETED',
+      targetType: 'User',
+      targetId: targetUserId,
+      summary: `Deleted user ${targetUserId}`,
+    });
+
     return { id: targetUserId };
   }
 
@@ -413,10 +478,21 @@ export class UsersService {
         });
       }
 
-      return tx.user.findUniqueOrThrow({
+      const updated = await tx.user.findUniqueOrThrow({
         where: { id: targetUserId },
         select: USER_PUBLIC_SELECT,
       });
+
+      void this.activityLogsService?.record({
+        userId: actor.id,
+        action: 'USER_BRANCHES_UPDATED',
+        targetType: 'User',
+        targetId: updated.id,
+        summary: `Updated branch assignments for ${updated.email}`,
+        metadata: { branchIds },
+      });
+
+      return updated;
     });
   }
 

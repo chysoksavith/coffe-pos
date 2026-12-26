@@ -4,10 +4,12 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import type { AuthenticatedUser } from '../../common/types/auth.types.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { ActivityLogsService } from '../activity-logs/activity-logs.service.js';
 import { CreateRoleDto } from './dto/create-role.dto.js';
 import { UpdateRoleDto } from './dto/update-role.dto.js';
 
@@ -43,7 +45,10 @@ type RoleRecord = Prisma.RoleGetPayload<{ select: typeof ROLE_SELECT }>;
 
 @Injectable()
 export class RolesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly activityLogsService?: ActivityLogsService,
+  ) {}
 
   /** Returns all permissions grouped by their resource group. */
   async listPermissionsGrouped() {
@@ -137,7 +142,16 @@ export class RolesService {
       });
     });
 
-    return this.formatRole(role);
+    const formatted = this.formatRole(role);
+    void this.activityLogsService?.record({
+      userId: actor.id,
+      action: 'ROLE_CREATED',
+      targetType: 'Role',
+      targetId: role.id,
+      summary: `Created role ${role.name}`,
+      metadata: { permissionCount: permissionIds.length },
+    });
+    return formatted;
   }
 
   /** Updates a role while protecting super-admin and blocking permission escalation. */
@@ -220,7 +234,19 @@ export class RolesService {
       });
     });
 
-    return this.formatRole(role);
+    const formatted = this.formatRole(role);
+    void this.activityLogsService?.record({
+      userId: actor.id,
+      action: 'ROLE_UPDATED',
+      targetType: 'Role',
+      targetId: role.id,
+      summary: `Updated role ${role.name}`,
+      metadata:
+        permissionIds !== undefined
+          ? { permissionCount: permissionIds.length }
+          : undefined,
+    });
+    return formatted;
   }
 
   /** Atomically deletes a non-system role that has no assigned users. */
@@ -245,6 +271,12 @@ export class RolesService {
       }
 
       await tx.role.delete({ where: { id } });
+      void this.activityLogsService?.record({
+        action: 'ROLE_DELETED',
+        targetType: 'Role',
+        targetId: id,
+        summary: `Deleted role ${id}`,
+      });
       return { id };
     });
   }

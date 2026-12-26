@@ -2,9 +2,11 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { ActivityLogsService } from '../activity-logs/activity-logs.service.js';
 import type {
   CreateModifierGroupDto,
   ModifierOptionInputDto,
@@ -23,7 +25,10 @@ const MODIFIER_GROUP_INCLUDE = {
 
 @Injectable()
 export class ModifiersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly activityLogsService?: ActivityLogsService,
+  ) {}
 
   /** Lists modifier groups with their ordered options and linked product counts. */
   async listModifierGroups(query: ListModifiersQueryDto) {
@@ -74,7 +79,7 @@ export class ModifiersService {
 
     const options = this.normalizeOptions(dto.options ?? []);
 
-    return this.prisma.modifierGroup.create({
+    const created = await this.prisma.modifierGroup.create({
       data: {
         nameEn,
         nameKm: dto.nameKm?.trim() || null,
@@ -90,6 +95,15 @@ export class ModifiersService {
       },
       include: MODIFIER_GROUP_INCLUDE,
     });
+
+    void this.activityLogsService?.record({
+      action: 'MODIFIER_CREATED',
+      targetType: 'ModifierGroup',
+      targetId: created.id,
+      summary: `Created modifier group ${created.nameEn}`,
+    });
+
+    return created;
   }
 
   /** Updates a modifier group and synchronizes its options inside a transaction. */
@@ -157,18 +171,35 @@ export class ModifiersService {
         }
       }
 
-      return tx.modifierGroup.update({
+      const updated = await tx.modifierGroup.update({
         where: { id },
         data,
         include: MODIFIER_GROUP_INCLUDE,
       });
+
+      void this.activityLogsService?.record({
+        action: 'MODIFIER_UPDATED',
+        targetType: 'ModifierGroup',
+        targetId: updated.id,
+        summary: `Updated modifier group ${updated.nameEn}`,
+      });
+
+      return updated;
     });
   }
 
   /** Deletes a modifier group and cascades its options and product links. */
   async deleteModifierGroup(id: string) {
-    await this.getModifierGroupById(id);
+    const existing = await this.getModifierGroupById(id);
     await this.prisma.modifierGroup.delete({ where: { id } });
+
+    void this.activityLogsService?.record({
+      action: 'MODIFIER_DELETED',
+      targetType: 'ModifierGroup',
+      targetId: id,
+      summary: `Deleted modifier group ${existing.nameEn}`,
+    });
+
     return { id };
   }
 

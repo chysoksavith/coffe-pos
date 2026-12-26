@@ -3,7 +3,9 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { ActivityLogsService } from '../activity-logs/activity-logs.service.js';
 import type { AuthenticatedUser } from '../../common/types/auth.types.js';
 import {
   assertBranchAccess,
@@ -145,7 +147,10 @@ function serializeShift(shift: ShiftWithRelations) {
 
 @Injectable()
 export class ShiftsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly activityLogsService?: ActivityLogsService,
+  ) {}
 
   /** Returns the active open shift for the current cashier and branch, or null. */
   async getCurrentShift(query: CurrentShiftQueryDto, actor: AuthenticatedUser) {
@@ -209,6 +214,15 @@ export class ShiftsService {
       });
     });
 
+    void this.activityLogsService?.record({
+      userId: actor.id,
+      action: 'SHIFT_OPENED',
+      targetType: 'Shift',
+      targetId: created.id,
+      summary: `Opened shift at ${created.branch.code} with $${(created.openingCashCents / 100).toFixed(2)}`,
+      metadata: { branchId: created.branchId, openingCashCents: created.openingCashCents },
+    });
+
     return serializeShift(created);
   }
 
@@ -270,6 +284,21 @@ export class ShiftsService {
       };
     });
 
+    void this.activityLogsService?.record({
+      userId: actor.id,
+      action: 'SHIFT_CASH_MOVEMENT',
+      targetType: 'CashMovement',
+      targetId: result.movement.id,
+      summary: `Recorded ${result.movement.type} $${(result.movement.amountCents / 100).toFixed(2)} at ${result.shift.branch.code} (${result.movement.reason})`,
+      metadata: {
+        shiftId: result.shift.id,
+        branchId: result.shift.branchId,
+        type: result.movement.type,
+        amountCents: result.movement.amountCents,
+        reason: result.movement.reason,
+      },
+    });
+
     return result;
   }
 
@@ -323,6 +352,20 @@ export class ShiftsService {
         },
         include: SHIFT_INCLUDE,
       });
+    });
+
+    void this.activityLogsService?.record({
+      userId: actor.id,
+      action: 'SHIFT_CLOSED',
+      targetType: 'Shift',
+      targetId: closed.id,
+      summary: `Closed shift at ${closed.branch.code} (counted $${((closed.countedCashCents ?? 0) / 100).toFixed(2)}, variance $${((closed.varianceCents ?? 0) / 100).toFixed(2)})`,
+      metadata: {
+        branchId: closed.branchId,
+        countedCashCents: closed.countedCashCents,
+        expectedCashCents: closed.expectedCashCents,
+        varianceCents: closed.varianceCents,
+      },
     });
 
     return serializeShift(closed);

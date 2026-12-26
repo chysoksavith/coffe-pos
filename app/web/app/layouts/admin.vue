@@ -41,6 +41,15 @@ const canReadMenu = computed(
 const canReadShifts = computed(
   () => user.value?.role?.name === 'super-admin' || hasPermission('shift:read'),
 );
+const canReadErrorLogs = computed(
+  () =>
+    user.value?.role?.name === 'super-admin' || hasPermission('error-log:read'),
+);
+const canReadActivityLogs = computed(
+  () =>
+    user.value?.role?.name === 'super-admin' ||
+    hasPermission('activity-log:read'),
+);
 
 const visibleNavItems = computed<AdminNavItem[]>(() => {
   const items: AdminNavItem[] = [
@@ -116,6 +125,29 @@ const visibleNavItems = computed<AdminNavItem[]>(() => {
       label: t('admin.navUsersAndAccess'),
       icon: 'fa-solid fa-users-gear',
       children: accessChildren,
+    });
+  }
+
+  const monitoringChildren: NonNullable<AdminNavItem['children']> = [];
+  if (canReadActivityLogs.value) {
+    monitoringChildren.push({
+      label: t('admin.activityLogs'),
+      to: '/admin/activity-logs',
+      icon: 'fa-solid fa-clock-rotate-left',
+    });
+  }
+  if (canReadErrorLogs.value) {
+    monitoringChildren.push({
+      label: t('admin.errorLogs'),
+      to: '/admin/error-logs',
+      icon: 'fa-solid fa-bug',
+    });
+  }
+  if (monitoringChildren.length > 0) {
+    items.push({
+      label: t('admin.navMonitoring'),
+      icon: 'fa-solid fa-shield-halved',
+      children: monitoringChildren,
     });
   }
 

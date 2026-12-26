@@ -3,9 +3,11 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { ActivityLogsService } from '../activity-logs/activity-logs.service.js';
 import type {
   CreateProductDto,
   ProductVariantInputDto,
@@ -37,7 +39,10 @@ const PRODUCT_DETAIL_INCLUDE = {
 
 @Injectable()
 export class ProductsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly activityLogsService?: ActivityLogsService,
+  ) {}
 
   /** Lists paginated catalog products with category, variants, and modifier group links. */
   async listProducts(query: ListProductsQueryDto) {
@@ -118,7 +123,7 @@ export class ProductsService {
       dto.modifierGroupIds ?? [],
     );
 
-    return this.prisma.product.create({
+    const created = await this.prisma.product.create({
       data: {
         sku,
         nameEn,
@@ -146,6 +151,16 @@ export class ProductsService {
       },
       include: PRODUCT_DETAIL_INCLUDE,
     });
+
+    void this.activityLogsService?.record({
+      action: 'PRODUCT_CREATED',
+      targetType: 'Product',
+      targetId: created.id,
+      summary: `Created product ${created.sku} (${created.nameEn})`,
+      metadata: { sku: created.sku, basePriceCents: created.basePriceCents },
+    });
+
+    return created;
   }
 
   /** Updates a product and atomically replaces variants or modifier links when provided. */
@@ -256,18 +271,36 @@ export class ProductsService {
         }
       }
 
-      return tx.product.update({
+      const updated = await tx.product.update({
         where: { id },
         data,
         include: PRODUCT_DETAIL_INCLUDE,
       });
+
+      void this.activityLogsService?.record({
+        action: 'PRODUCT_UPDATED',
+        targetType: 'Product',
+        targetId: updated.id,
+        summary: `Updated product ${updated.sku} (${updated.nameEn})`,
+        metadata: { sku: updated.sku, basePriceCents: updated.basePriceCents, isActive: updated.isActive },
+      });
+
+      return updated;
     });
   }
 
   /** Deletes a product and cascades its variants, modifier links, and branch overrides. */
   async deleteProduct(id: string) {
-    await this.getProductById(id);
+    const existing = await this.getProductById(id);
     await this.prisma.product.delete({ where: { id } });
+
+    void this.activityLogsService?.record({
+      action: 'PRODUCT_DELETED',
+      targetType: 'Product',
+      targetId: id,
+      summary: `Deleted product ${existing.sku} (${existing.nameEn})`,
+    });
+
     return { id };
   }
 

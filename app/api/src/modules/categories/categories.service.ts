@@ -2,16 +2,21 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { ActivityLogsService } from '../activity-logs/activity-logs.service.js';
 import type { CreateCategoryDto } from './dto/create-category.dto.js';
 import type { ListCategoriesQueryDto } from './dto/list-categories-query.dto.js';
 import type { UpdateCategoryDto } from './dto/update-category.dto.js';
 
 @Injectable()
 export class CategoriesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly activityLogsService?: ActivityLogsService,
+  ) {}
 
   /** Lists categories ordered by sortOrder and name with product counts. */
   async listCategories(query: ListCategoriesQueryDto) {
@@ -59,7 +64,7 @@ export class CategoriesService {
       throw new BadRequestException('Category English name is required');
     }
 
-    return this.prisma.category.create({
+    const created = await this.prisma.category.create({
       data: {
         nameEn,
         nameKm: dto.nameKm?.trim() || null,
@@ -71,6 +76,15 @@ export class CategoriesService {
         _count: { select: { products: true } },
       },
     });
+
+    void this.activityLogsService?.record({
+      action: 'CATEGORY_CREATED',
+      targetType: 'Category',
+      targetId: created.id,
+      summary: `Created category ${created.nameEn}`,
+    });
+
+    return created;
   }
 
   /** Updates an existing menu category. */
@@ -98,13 +112,22 @@ export class CategoriesService {
       data.isActive = dto.isActive;
     }
 
-    return this.prisma.category.update({
+    const updated = await this.prisma.category.update({
       where: { id },
       data,
       include: {
         _count: { select: { products: true } },
       },
     });
+
+    void this.activityLogsService?.record({
+      action: 'CATEGORY_UPDATED',
+      targetType: 'Category',
+      targetId: updated.id,
+      summary: `Updated category ${updated.nameEn}`,
+    });
+
+    return updated;
   }
 
   /** Atomically deletes a category when no products are linked to it. */
@@ -126,6 +149,14 @@ export class CategoriesService {
       }
 
       await tx.category.delete({ where: { id } });
+
+      void this.activityLogsService?.record({
+        action: 'CATEGORY_DELETED',
+        targetType: 'Category',
+        targetId: id,
+        summary: `Deleted category ${existing.nameEn}`,
+      });
+
       return { id };
     });
   }
