@@ -33,11 +33,28 @@ export const PERMISSIONS = [
     group: 'menu',
     description: 'Update per-branch product availability, out-of-stock status, and price overrides',
   },
+  {
+    key: 'shift:read',
+    group: 'shifts',
+    description: 'View current shift status, shift history, and Z-report summaries',
+  },
+  {
+    key: 'shift:manage',
+    group: 'shifts',
+    description: 'Open and close cash drawer shifts and record petty cash movements',
+  },
 ] as const;
 
 export const ROLE_PERMISSION_PRESETS: Record<string, readonly string[]> = {
-  'branch-manager': ['branch:read', 'user:read', 'menu:read', 'branch_menu:manage'],
-  cashier: ['branch:read', 'menu:read'],
+  'branch-manager': [
+    'branch:read',
+    'user:read',
+    'menu:read',
+    'branch_menu:manage',
+    'shift:read',
+    'shift:manage',
+  ],
+  cashier: ['branch:read', 'menu:read', 'shift:read', 'shift:manage'],
   barista: ['branch:read', 'menu:read'],
 };
 
@@ -61,21 +78,50 @@ export async function seedPermissions(prisma: PrismaClient) {
   }
 
   const allPermissionIds = Array.from(permissionsByKey.values());
+  const branchScopedAdminPermissionIds = PERMISSIONS.filter(
+    (perm) => perm.key !== 'branch:manage_all',
+  )
+    .map((perm) => permissionsByKey.get(perm.key))
+    .filter((id): id is string => Boolean(id));
 
-  const adminRoles = await prisma.role.findMany({
-    where: { name: { in: ['admin', 'super-admin'] } },
+  const superAdminRole = await prisma.role.findUnique({
+    where: { name: 'super-admin' },
     select: { id: true },
   });
 
-  if (adminRoles.length > 0 && allPermissionIds.length > 0) {
+  if (superAdminRole && allPermissionIds.length > 0) {
     await prisma.rolePermission.createMany({
-      data: adminRoles.flatMap((role) =>
-        allPermissionIds.map((permissionId) => ({
-          roleId: role.id,
-          permissionId,
-        })),
-      ),
+      data: allPermissionIds.map((permissionId) => ({
+        roleId: superAdminRole.id,
+        permissionId,
+      })),
       skipDuplicates: true,
+    });
+  }
+
+  // Branch admins get all module permissions except cross-branch `branch:manage_all`.
+  const adminRole = await prisma.role.findUnique({
+    where: { name: 'admin' },
+    select: { id: true },
+  });
+
+  if (adminRole) {
+    await prisma.$transaction(async (tx) => {
+      await tx.rolePermission.deleteMany({
+        where: {
+          roleId: adminRole.id,
+          permissionId: { notIn: branchScopedAdminPermissionIds },
+        },
+      });
+      if (branchScopedAdminPermissionIds.length > 0) {
+        await tx.rolePermission.createMany({
+          data: branchScopedAdminPermissionIds.map((permissionId) => ({
+            roleId: adminRole.id,
+            permissionId,
+          })),
+          skipDuplicates: true,
+        });
+      }
     });
   }
 

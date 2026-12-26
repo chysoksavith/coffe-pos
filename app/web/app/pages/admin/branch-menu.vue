@@ -140,7 +140,7 @@ async function saveOverride(
 
 /** Persists the edited price override draft for a product (blank clears override). */
 async function handlePriceBlur(item: BranchMenuItem) {
-  const raw = (priceDrafts.value[item.id] ?? '').trim();
+  const raw = String(priceDrafts.value[item.id] ?? '').trim();
   const nextCents = raw === '' ? null : Math.max(0, dollarsToCents(raw));
   if (nextCents === item.priceCentsOverride) return;
   await saveOverride(item, { priceCentsOverride: nextCents });

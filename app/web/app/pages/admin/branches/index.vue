@@ -172,9 +172,9 @@ onMounted(() => {
           </tr>
           <tr v-for="branch in branches" v-else :key="branch.id">
             <td>
-              <span class="badge badge-sm badge-ghost font-mono font-semibold">
+              <UiBadge variant="ghost" size="sm" class="font-mono font-semibold">
                 {{ branch.code }}
-              </span>
+              </UiBadge>
             </td>
             <td>
               <div class="font-medium text-base-content">{{ branch.name }}</div>
@@ -186,9 +186,9 @@ onMounted(() => {
               </div>
             </td>
             <td>
-              <span class="badge badge-xs badge-primary badge-soft">
+              <UiBadge variant="primary" size="xs">
                 {{ branch.currency }}
-              </span>
+              </UiBadge>
             </td>
             <td class="font-mono text-xs text-base-content/80">
               {{ branch.exchangeRateKhr.toLocaleString() }} ៛
@@ -200,12 +200,13 @@ onMounted(() => {
               {{ t('admin.staffCount', { count: branch._count.users }) }}
             </td>
             <td>
-              <span
-                class="badge badge-sm"
-                :class="branch.isActive ? 'badge-success' : 'badge-error'"
+              <UiBadge
+                :variant="branch.isActive ? 'success' : 'error'"
+                size="sm"
+                :dot="branch.isActive"
               >
                 {{ branch.isActive ? t('common.active') : t('common.disabled') }}
-              </span>
+              </UiBadge>
             </td>
             <td v-if="canManageBranch" class="text-right">
               <div class="inline-flex items-center gap-1">

@@ -38,6 +38,9 @@ const canReadRoles = computed(
 const canReadMenu = computed(
   () => user.value?.role?.name === 'super-admin' || hasPermission('menu:read'),
 );
+const canReadShifts = computed(
+  () => user.value?.role?.name === 'super-admin' || hasPermission('shift:read'),
+);
 
 const visibleNavItems = computed<AdminNavItem[]>(() => {
   const items: AdminNavItem[] = [
@@ -53,6 +56,14 @@ const visibleNavItems = computed<AdminNavItem[]>(() => {
       label: t('admin.branches'),
       to: '/admin/branches',
       icon: 'fa-solid fa-store',
+    });
+  }
+
+  if (canReadShifts.value) {
+    items.push({
+      label: t('admin.shifts'),
+      to: '/admin/shifts',
+      icon: 'fa-solid fa-vault',
     });
   }
 

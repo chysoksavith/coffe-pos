@@ -40,6 +40,11 @@
       "key": "userId",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "shiftId",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -1063,6 +1068,129 @@
               "path": ["uploads", "product-image"]
             },
             "description": "Uploads and optimizes a product image (WebP, max 5MB). Requires `menu:manage`."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Shifts",
+      "description": "Cash drawer shifts, petty cash pay-in/pay-out movements, and Z-report shift history.",
+      "item": [
+        {
+          "name": "Get Current Shift",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/shifts/current?branchId={{branchId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["shifts", "current"],
+              "query": [
+                {
+                  "key": "branchId",
+                  "value": "{{branchId}}"
+                }
+              ]
+            },
+            "description": "Gets the active open shift for the current cashier and branch. Requires `shift:read`."
+          },
+          "response": []
+        },
+        {
+          "name": "List Shifts (Z-Report History)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/shifts?page=1&limit=20&branchId={{branchId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["shifts"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "branchId",
+                  "value": "{{branchId}}"
+                }
+              ]
+            },
+            "description": "Lists paginated shift history and Z-report summary. Requires `shift:read`."
+          },
+          "response": []
+        },
+        {
+          "name": "Open Shift",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"branchId\": \"{{branchId}}\",\n  \"openingCashCents\": 10000,\n  \"notes\": \"Morning float\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/shifts/open",
+              "host": ["{{baseUrl}}"],
+              "path": ["shifts", "open"]
+            },
+            "description": "Opens a new cash drawer shift (at most one open shift per cashier/branch). Requires `shift:manage`."
+          },
+          "response": []
+        },
+        {
+          "name": "Record Cash Movement",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"PAY_OUT\",\n  \"amountCents\": 500,\n  \"reason\": \"Ice delivery\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/shifts/{{shiftId}}/cash-movement",
+              "host": ["{{baseUrl}}"],
+              "path": ["shifts", "{{shiftId}}", "cash-movement"]
+            },
+            "description": "Records a petty cash PAY_IN or PAY_OUT movement on an open shift. Requires `shift:manage`."
+          },
+          "response": []
+        },
+        {
+          "name": "Close Shift",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"countedCashCents\": 9500,\n  \"notes\": \"Drawer reconciled\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/shifts/{{shiftId}}/close",
+              "host": ["{{baseUrl}}"],
+              "path": ["shifts", "{{shiftId}}", "close"]
+            },
+            "description": "Closes an open shift and computes expectedCashCents and varianceCents. Requires `shift:manage`."
           },
           "response": []
         }

@@ -129,6 +129,25 @@ async function main() {
     },
   });
 
+  const admin2Email = (process.env.SEED_ADMIN2_EMAIL ?? 'admin2@coffepos.local')
+    .trim()
+    .toLowerCase();
+  const admin2User = await prisma.user.upsert({
+    where: { email: admin2Email },
+    update: {
+      ...(resetPasswords ? { passwordHash } : {}),
+      roleId: adminRole.id,
+      isActive: true,
+    },
+    create: {
+      email: admin2Email,
+      name: 'BKK1 Branch Admin',
+      passwordHash,
+      roleId: adminRole.id,
+      isActive: true,
+    },
+  });
+
   const superAdminEmail = (
     process.env.SEED_SUPER_ADMIN_EMAIL ?? 'superadmin@superadmin.com'
   )
@@ -176,10 +195,32 @@ async function main() {
     },
   });
 
+  const bkk1Branch = await prisma.branch.upsert({
+    where: { code: 'BR-02' },
+    update: {},
+    create: {
+      code: 'BR-02',
+      name: 'BKK1 Branch',
+      address: 'Boeung Keng Kang 1, Phnom Penh',
+      timezone: 'Asia/Phnom_Penh',
+      currency: 'USD',
+      exchangeRateKhr: 4100,
+      taxRateBps: 0,
+      isActive: true,
+    },
+  });
+
+  // Super-admin is global (not scoped under any branch), while each admin owns a distinct branch.
+  await prisma.userBranch.deleteMany({
+    where: {
+      userId: { in: [superAdminUser.id, adminUser.id, admin2User.id] },
+    },
+  });
+
   await prisma.userBranch.createMany({
     data: [
       { userId: adminUser.id, branchId: mainBranch.id, isDefault: true },
-      { userId: superAdminUser.id, branchId: mainBranch.id, isDefault: true },
+      { userId: admin2User.id, branchId: bkk1Branch.id, isDefault: true },
     ],
     skipDuplicates: true,
   });
@@ -187,7 +228,7 @@ async function main() {
   await seedStarterCatalog();
 
   console.log(
-    `Seeded ${PERMISSIONS.length} permissions, 5 system roles, default branch (${mainBranch.code}), and admin users (${adminEmail}, ${superAdminEmail}).`,
+    `Seeded ${PERMISSIONS.length} permissions, 5 system roles, branches (${mainBranch.code}, ${bkk1Branch.code}), branch admins (${adminEmail}, ${admin2Email}), and global super-admin (${superAdminEmail}).`,
   );
 }
 

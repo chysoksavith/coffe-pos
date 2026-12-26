@@ -23,7 +23,9 @@ model User {
   roleId String
   role   Role   @relation(fields: [roleId], references: [id])
 
-  branches UserBranch[]
+  branches      UserBranch[]
+  shifts        Shift[]        @relation("CashierShifts")
+  cashMovements CashMovement[] @relation("CreatedCashMovements")
 
   @@index([roleId])
   @@index([createdAt])
@@ -49,6 +51,7 @@ model Branch {
 
   users          UserBranch[]
   branchProducts BranchProduct[]
+  shifts         Shift[]
 
   @@index([isActive])
 }
@@ -215,4 +218,57 @@ model BranchProduct {
 
   @@id([branchId, productId])
   @@index([productId])
+}
+
+enum ShiftStatus {
+  OPEN
+  CLOSED
+}
+
+enum CashMovementType {
+  PAY_IN
+  PAY_OUT
+}
+
+model Shift {
+  id                String      @id @default(cuid())
+  branchId          String
+  cashierId         String
+  openedAt          DateTime    @default(now())
+  closedAt          DateTime?
+  openingCashCents  Int
+  expectedCashCents Int?
+  countedCashCents  Int?
+  varianceCents     Int?
+  notes             String?
+  status            ShiftStatus @default(OPEN)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  branch        Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  cashier       User           @relation("CashierShifts", fields: [cashierId], references: [id], onDelete: Restrict)
+  cashMovements CashMovement[]
+
+  @@index([branchId])
+  @@index([cashierId])
+  @@index([branchId, status])
+  @@index([branchId, cashierId, status])
+  @@index([openedAt])
+}
+
+model CashMovement {
+  id          String           @id @default(cuid())
+  shiftId     String
+  type        CashMovementType
+  amountCents Int
+  reason      String
+  createdById String
+  createdAt   DateTime         @default(now())
+
+  shift     Shift @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  createdBy User  @relation("CreatedCashMovements", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([shiftId])
+  @@index([createdById])
+  @@index([createdAt])
 }
