@@ -15,6 +15,7 @@ import { CustomersModule } from './modules/customers/customers.module.js';
 import { ErrorLogsModule } from './modules/error-logs/error-logs.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { ModifiersModule } from './modules/modifiers/modifiers.module.js';
+import { OrdersModule } from './modules/orders/orders.module.js';
 import { ProductsModule } from './modules/products/products.module.js';
 import { RolesModule } from './modules/roles/roles.module.js';
 import { ShiftsModule } from './modules/shifts/shifts.module.js';
@@ -50,6 +51,7 @@ export function isObserveEnabled(): boolean {
     CategoriesModule,
     CustomersModule,
     ModifiersModule,
+    OrdersModule,
     ProductsModule,
     UploadsModule,
     RolesModule,

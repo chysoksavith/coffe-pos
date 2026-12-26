@@ -59,6 +59,21 @@ export const PERMISSIONS = [
     description: 'Create, edit, or deactivate customer profiles',
   },
   {
+    key: 'order:read',
+    group: 'orders',
+    description: 'View branch orders, receipts, and payment records',
+  },
+  {
+    key: 'order:create',
+    group: 'orders',
+    description: 'Create POS orders and process customer payments',
+  },
+  {
+    key: 'order:void',
+    group: 'orders',
+    description: 'Void or refund completed orders',
+  },
+  {
     key: 'error-log:read',
     group: 'monitoring',
     description: 'View API and Web error logs and monitoring stats',
@@ -90,6 +105,9 @@ export const ROLE_PERMISSION_PRESETS: Record<string, readonly string[]> = {
     'shift:manage',
     'customer:read',
     'customer:manage',
+    'order:read',
+    'order:create',
+    'order:void',
     'customer_display:manage',
   ],
   cashier: [
@@ -99,9 +117,11 @@ export const ROLE_PERMISSION_PRESETS: Record<string, readonly string[]> = {
     'shift:manage',
     'customer:read',
     'customer:manage',
+    'order:read',
+    'order:create',
     'customer_display:manage',
   ],
-  barista: ['branch:read', 'menu:read'],
+  barista: ['branch:read', 'menu:read', 'order:read'],
 };
 
 /** Upserts defined permissions, removes stale ones, and syncs system roles. */

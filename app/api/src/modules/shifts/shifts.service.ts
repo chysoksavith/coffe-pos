@@ -132,10 +132,15 @@ export function computeShiftCashSummary(input: {
 }
 
 /** Attaches computed Z-report cash drawer totals to a Prisma Shift record. */
-function serializeShift(shift: ShiftWithRelations) {
+function serializeShift(
+  shift: ShiftWithRelations,
+  cashTotals?: { cashSalesCents: number; cashRefundsCents: number },
+) {
   const summary = computeShiftCashSummary({
     openingCashCents: shift.openingCashCents,
     cashMovements: shift.cashMovements,
+    cashSalesCents: cashTotals?.cashSalesCents ?? 0,
+    cashRefundsCents: cashTotals?.cashRefundsCents ?? 0,
     countedCashCents: shift.countedCashCents,
   });
 
@@ -331,9 +336,29 @@ export class ShiftsService {
         throw new ConflictException('Shift is already closed');
       }
 
+      const cashPayments = tx.payment
+        ? await tx.payment.findMany({
+            where: {
+              shiftId: shift.id,
+              method: 'CASH',
+              status: { in: ['PAID', 'REFUNDED'] },
+            },
+            select: { status: true, amountCents: true },
+          })
+        : [];
+
+      let cashSalesCents = 0;
+      let cashRefundsCents = 0;
+      for (const p of cashPayments) {
+        if (p.status === 'PAID') cashSalesCents += p.amountCents;
+        else if (p.status === 'REFUNDED') cashRefundsCents += p.amountCents;
+      }
+
       const summary = computeShiftCashSummary({
         openingCashCents: shift.openingCashCents,
         cashMovements: shift.cashMovements,
+        cashSalesCents,
+        cashRefundsCents,
         countedCashCents: dto.countedCashCents,
       });
 
@@ -458,7 +483,7 @@ export class ShiftsService {
     }
 
     return {
-      items: rows.map(serializeShift),
+      items: rows.map((row) => serializeShift(row)),
       total,
       page: query.page,
       limit: query.limit,

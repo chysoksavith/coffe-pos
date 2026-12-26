@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ApiResponse } from '~/types/auth';
 import {
   dollarsToCents,
   formatCentsKhr,
@@ -19,7 +20,9 @@ const props = defineProps<{
   items: PosCartItem[];
   orderType: PosOrderType;
   paymentMethod: PosPaymentMethod;
+  customerId?: string | null;
   customerName: string;
+  branchId?: string | null;
   branchName: string;
   cashierName: string;
   exchangeRateKhr: number;
@@ -32,13 +35,15 @@ const emit = defineEmits<{
   'receipt-ready': [receipt: PosPreviewReceipt];
 }>();
 
+const api = useApi();
+const toast = useToast();
 const { t, locale } = useI18n();
 
 const activeMethod = ref<PosPaymentMethod>(props.paymentMethod);
 const tenderedUsdInput = ref('');
 const tenderedKhrInput = ref('');
+const submitting = ref(false);
 const previewReceipt = ref<PosPreviewReceipt | null>(null);
-const previewOrderSeq = ref(1);
 
 const subtotalCents = computed(() =>
   props.items.reduce((sum, item) => sum + computeLineTotalCents(item), 0),
@@ -116,34 +121,85 @@ function getLabel(entry: { nameEn: string; nameKm: string | null }): string {
   return locale.value === 'km' && entry.nameKm ? entry.nameKm : entry.nameEn;
 }
 
-/** Generates a local UI-only receipt preview without calling any backend order endpoint. */
-function handleCompletePreview() {
-  if (!canComplete.value) return;
+/** Submits the order to POST /orders and builds the persisted receipt view. */
+async function handleCompleteOrder() {
+  if (!canComplete.value || submitting.value) return;
 
-  const seq = String(previewOrderSeq.value).padStart(3, '0');
-  previewOrderSeq.value += 1;
+  submitting.value = true;
+  try {
+    const res = await api<
+      ApiResponse<{
+        id: string;
+        orderNumber: string;
+        createdAt: string;
+        orderType: PosOrderType;
+        customerName: string | null;
+        subtotalCents: number;
+        taxRateBps: number;
+        taxCents: number;
+        totalCents: number;
+        exchangeRateKhr: number;
+        payments: Array<{
+          method: PosPaymentMethod;
+          tenderedUsdCents: number;
+          tenderedKhr: number;
+          changeCents: number;
+        }>;
+      }>
+    >('/orders', {
+      method: 'POST',
+      body: {
+        ...(props.branchId ? { branchId: props.branchId } : {}),
+        ...(props.customerId ? { customerId: props.customerId } : {}),
+        orderType: props.orderType,
+        items: props.items.map((item) => ({
+          productId: item.product.id,
+          ...(item.variant?.id ? { variantId: item.variant.id } : {}),
+          modifierOptionIds: item.modifiers.map((m) => m.optionId),
+          quantity: item.quantity,
+          ...(item.note?.trim() ? { note: item.note.trim() } : {}),
+        })),
+        payment: {
+          method: activeMethod.value,
+          ...(activeMethod.value === 'CASH'
+            ? {
+                tenderedUsdCents: tenderedUsdCents.value,
+                tenderedKhr: tenderedKhr.value,
+              }
+            : {}),
+        },
+      },
+    });
 
-  previewReceipt.value = {
-    orderNumber: `POS-${seq}`,
-    createdAt: new Date().toLocaleString(),
-    branchName: props.branchName,
-    cashierName: props.cashierName,
-    orderType: props.orderType,
-    customerName: props.customerName.trim(),
-    paymentMethod: activeMethod.value,
-    items: props.items.map((item) => ({ ...item })),
-    subtotalCents: subtotalCents.value,
-    taxRateBps: props.taxRateBps,
-    taxCents: taxCents.value,
-    totalCents: totalCents.value,
-    exchangeRateKhr: props.exchangeRateKhr,
-    tenderedUsdCents:
-      activeMethod.value === 'CASH' ? tenderedUsdCents.value : totalCents.value,
-    tenderedKhr: activeMethod.value === 'CASH' ? tenderedKhr.value : 0,
-    changeCents:
-      activeMethod.value === 'CASH' ? Math.max(0, balanceDiffCents.value) : 0,
-  };
-  emit('receipt-ready', previewReceipt.value);
+    const order = res.data;
+    const payment = order.payments[0];
+    previewReceipt.value = {
+      orderNumber: order.orderNumber,
+      createdAt: new Date(order.createdAt).toLocaleString(),
+      branchName: props.branchName,
+      cashierName: props.cashierName,
+      orderType: order.orderType,
+      customerName: order.customerName ?? props.customerName.trim(),
+      paymentMethod: payment?.method ?? activeMethod.value,
+      items: props.items.map((item) => ({ ...item })),
+      subtotalCents: order.subtotalCents,
+      taxRateBps: order.taxRateBps,
+      taxCents: order.taxCents,
+      totalCents: order.totalCents,
+      exchangeRateKhr: order.exchangeRateKhr,
+      tenderedUsdCents: payment?.tenderedUsdCents ?? totalCents.value,
+      tenderedKhr: payment?.tenderedKhr ?? 0,
+      changeCents: payment?.changeCents ?? 0,
+    };
+    toast.success(
+      t('pos.orderCreatedSuccess', { orderNumber: order.orderNumber }),
+    );
+    emit('receipt-ready', previewReceipt.value);
+  } catch (err: unknown) {
+    toast.error(getApiErrorMessage(err, t('common.requestFailed')));
+  } finally {
+    submitting.value = false;
+  }
 }
 
 /** Triggers browser print for the preview receipt. */
@@ -202,17 +258,11 @@ function handleNewOrder() {
         </button>
       </div>
 
-      <!-- STEP 1: Payment Entry (UI Preview) -->
+      <!-- STEP 1: Payment Entry -->
       <div
         v-if="!previewReceipt"
         class="flex-1 overflow-y-auto scrollbar-thin p-5 space-y-4"
       >
-        <div
-          class="flex items-center gap-2 px-3 py-2 rounded-xl bg-info/10 text-info text-xs font-medium"
-        >
-          <i class="fa-solid fa-circle-info shrink-0" />
-          <span>{{ t('pos.previewOnlyNotice') }}</span>
-        </div>
 
         <!-- Amount Due Card -->
         <div
@@ -500,9 +550,10 @@ function handleNewOrder() {
             variant="primary"
             size="md"
             class="flex-1 rounded-xl font-bold h-11"
-            :disabled="!canComplete"
+            :loading="submitting"
+            :disabled="!canComplete || submitting"
             icon="fa-solid fa-check text-sm"
-            @click="handleCompletePreview"
+            @click="handleCompleteOrder"
           >
             {{ t('pos.completePayment') }}
           </UiButton>

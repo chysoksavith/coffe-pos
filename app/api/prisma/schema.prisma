@@ -26,6 +26,8 @@ model User {
   branches          UserBranch[]
   shifts            Shift[]             @relation("CashierShifts")
   cashMovements     CashMovement[]      @relation("CreatedCashMovements")
+  orders            Order[]             @relation("CashierOrders")
+  voidedOrders      Order[]             @relation("VoidedOrders")
   activityLogs      ActivityLog[]
   loginOtpChallenges LoginOtpChallenge[]
 
@@ -56,6 +58,8 @@ model Branch {
   users          UserBranch[]
   branchProducts BranchProduct[]
   shifts         Shift[]
+  orders         Order[]
+  payments       Payment[]
   customers      Customer[]
 
   @@index([isActive])
@@ -141,6 +145,7 @@ model Product {
   variants       ProductVariant[]
   modifierGroups ProductModifierGroup[]
   branchProducts BranchProduct[]
+  orderItems     OrderItem[]
 
   @@index([categoryId])
   @@index([isActive])
@@ -160,6 +165,7 @@ model ProductVariant {
   updatedAt       DateTime @updatedAt
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderItems OrderItem[]
 
   @@index([productId, sortOrder])
 }
@@ -194,6 +200,7 @@ model ModifierOption {
   updatedAt       DateTime @updatedAt
 
   group ModifierGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  orderItemModifiers OrderItemModifier[]
 
   @@index([groupId, sortOrder])
 }
@@ -253,6 +260,8 @@ model Shift {
   branch        Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
   cashier       User           @relation("CashierShifts", fields: [cashierId], references: [id], onDelete: Restrict)
   cashMovements CashMovement[]
+  orders        Order[]
+  payments      Payment[]
 
   @@index([branchId])
   @@index([cashierId])
@@ -348,9 +357,132 @@ model Customer {
   updatedAt          DateTime @updatedAt
 
   registeredBranch Branch? @relation(fields: [registeredBranchId], references: [id], onDelete: SetNull)
+  orders           Order[]
 
   @@index([isWalkIn])
   @@index([isActive])
   @@index([registeredBranchId])
   @@index([createdAt])
+}
+
+enum OrderType {
+  DINE_IN
+  TAKEAWAY
+}
+
+enum OrderStatus {
+  COMPLETED
+  VOIDED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  CASH
+  KHQR
+  CARD
+}
+
+enum PaymentStatus {
+  PAID
+  VOIDED
+  REFUNDED
+}
+
+model Order {
+  id              String      @id @default(cuid())
+  orderNumber     String
+  branchId        String
+  shiftId         String
+  cashierId       String
+  customerId      String?
+  customerName    String?
+  orderType       OrderType   @default(DINE_IN)
+  status          OrderStatus @default(COMPLETED)
+  subtotalCents   Int
+  taxRateBps      Int         @default(0)
+  taxCents        Int         @default(0)
+  totalCents      Int
+  exchangeRateKhr Int         @default(4100)
+  notes           String?
+  voidedAt        DateTime?
+  voidedById      String?
+  voidReason      String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  branch   Branch      @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  shift    Shift       @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  cashier  User        @relation("CashierOrders", fields: [cashierId], references: [id], onDelete: Restrict)
+  voidedBy User?       @relation("VoidedOrders", fields: [voidedById], references: [id], onDelete: SetNull)
+  customer Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  items    OrderItem[]
+  payments Payment[]
+
+  @@unique([branchId, orderNumber])
+  @@index([branchId, createdAt])
+  @@index([shiftId])
+  @@index([customerId])
+  @@index([cashierId])
+  @@index([status])
+}
+
+model OrderItem {
+  id                 String  @id @default(cuid())
+  orderId            String
+  productId          String
+  variantId          String?
+  productNameEn      String
+  productNameKm      String?
+  variantNameEn      String?
+  variantNameKm      String?
+  unitPriceCents     Int
+  modifierTotalCents Int     @default(0)
+  quantity           Int
+  lineTotalCents     Int
+  note               String?
+
+  order     Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product             @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variant   ProductVariant?     @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  modifiers OrderItemModifier[]
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model OrderItemModifier {
+  id               String  @id @default(cuid())
+  orderItemId      String
+  modifierOptionId String?
+  nameEn           String
+  nameKm           String?
+  priceDeltaCents  Int     @default(0)
+
+  orderItem      OrderItem       @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  modifierOption ModifierOption? @relation(fields: [modifierOptionId], references: [id], onDelete: SetNull)
+
+  @@index([orderItemId])
+}
+
+model Payment {
+  id               String        @id @default(cuid())
+  orderId          String
+  branchId         String
+  shiftId          String
+  method           PaymentMethod
+  status           PaymentStatus @default(PAID)
+  amountCents      Int
+  tenderedUsdCents Int           @default(0)
+  tenderedKhr      Int           @default(0)
+  changeCents      Int           @default(0)
+  reference        String?
+  createdAt        DateTime      @default(now())
+
+  order  Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  shift  Shift  @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([branchId, createdAt])
+  @@index([shiftId, method, status])
 }

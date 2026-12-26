@@ -42,6 +42,7 @@ const api = useApi();
 const toast = useToast();
 const { user, isAdmin, hasPermission } = useAuth();
 const { activeBranch, loadBranches } = useActiveBranch();
+const { currentShift, fetchCurrentShift } = useCurrentShift();
 const { t, locale } = useI18n();
 const customerDisplay = useCustomerDisplay();
 
@@ -64,6 +65,7 @@ const customizeOpen = ref(false);
 const customizeProduct = ref<BranchMenuItem | null>(null);
 const editingCartItem = ref<PosCartItem | null>(null);
 const checkoutOpen = ref(false);
+const openShiftModalOpen = ref(false);
 const customerModalOpen = ref(false);
 const mobileCartOpen = ref(false);
 const customerDisplayModalOpen = ref(false);
@@ -162,10 +164,24 @@ function handleEditCartItem(item: PosCartItem) {
   customizeOpen.value = true;
 }
 
-/** Opens the checkout preview modal and closes the mobile cart drawer if open. */
+/** Opens the checkout modal after ensuring the cashier has an open shift. */
 function handleOpenCheckout() {
+  if (cartItems.value.length === 0) return;
   mobileCartOpen.value = false;
+  if (!currentShift.value) {
+    toast.warning(t('pos.openShiftRequired'));
+    openShiftModalOpen.value = true;
+    return;
+  }
   checkoutOpen.value = true;
+}
+
+/** Proceeds to checkout right after the cashier opens a shift in ShiftsOpenShiftModal. */
+function handleShiftOpened() {
+  openShiftModalOpen.value = false;
+  if (cartItems.value.length > 0) {
+    checkoutOpen.value = true;
+  }
 }
 
 /** Adds or updates a customized drink in the local POS order ticket. */
@@ -403,7 +419,11 @@ async function loadWalkInCustomer() {
 
 onMounted(async () => {
   await loadBranches();
-  await Promise.all([loadPosMenu(), loadWalkInCustomer()]);
+  await Promise.all([
+    loadPosMenu(),
+    loadWalkInCustomer(),
+    fetchCurrentShift(activeBranch.value?.id),
+  ]);
   if (activeBranch.value?.id) {
     await customerDisplay.restoreForBranch(activeBranch.value.id);
     syncCustomerDisplay();
@@ -446,6 +466,16 @@ onBeforeUnmount(() => {
 
       <div class="flex-none flex items-center gap-1 sm:gap-2">
         <AdminBranchSwitcher />
+        <UiButton
+          v-if="hasPermission('order:read')"
+          to="/admin/orders"
+          variant="ghost"
+          size="sm"
+          icon="fa-solid fa-receipt text-xs"
+          class="hidden sm:inline-flex rounded-xl"
+        >
+          {{ t('admin.orders') }}
+        </UiButton>
         <UiButton
           v-if="customerDisplay.isFeatureEnabled.value"
           variant="ghost"
@@ -769,13 +799,15 @@ onBeforeUnmount(() => {
       @confirm="upsertCartItem"
     />
 
-    <!-- Checkout & Receipt Preview Modal (Frontend-only) -->
+    <!-- Checkout & Receipt Modal -->
     <PosCheckoutModal
       :open="checkoutOpen"
       :items="cartItems"
       :order-type="orderType"
       :payment-method="paymentMethod"
+      :customer-id="selectedCustomer?.id"
       :customer-name="customerName"
+      :branch-id="activeBranch?.id"
       :branch-name="menuData?.branch.name ?? activeBranch?.name ?? t('common.appName')"
       :cashier-name="user?.name ?? ''"
       :exchange-rate-khr="exchangeRateKhr"
@@ -783,6 +815,13 @@ onBeforeUnmount(() => {
       @close="checkoutOpen = false"
       @receipt-ready="handleReceiptReady"
       @completed="resetOrder"
+    />
+
+    <!-- Open Shift Prompt (reuses shared shift modal when cashier has no open shift) -->
+    <ShiftsOpenShiftModal
+      :open="openShiftModalOpen"
+      @close="openShiftModalOpen = false"
+      @opened="handleShiftOpened"
     />
 
     <!-- Customer Picker Modal -->

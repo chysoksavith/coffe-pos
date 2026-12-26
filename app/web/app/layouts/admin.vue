@@ -45,6 +45,10 @@ const canReadCustomers = computed(
   () =>
     user.value?.role?.name === 'super-admin' || hasPermission('customer:read'),
 );
+const canReadOrders = computed(
+  () =>
+    user.value?.role?.name === 'super-admin' || hasPermission('order:read'),
+);
 const canReadErrorLogs = computed(
   () =>
     user.value?.role?.name === 'super-admin' || hasPermission('error-log:read'),
@@ -77,6 +81,14 @@ const visibleNavItems = computed<AdminNavItem[]>(() => {
       label: t('admin.shifts'),
       to: '/admin/shifts',
       icon: 'fa-solid fa-vault',
+    });
+  }
+
+  if (canReadOrders.value) {
+    items.push({
+      label: t('admin.orders'),
+      to: '/admin/orders',
+      icon: 'fa-solid fa-receipt',
     });
   }
 
