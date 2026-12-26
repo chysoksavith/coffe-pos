@@ -105,6 +105,12 @@ export function formatCentsUsd(cents: number): string {
   return `${sign}$${(abs / 100).toFixed(2)}`;
 }
 
+/** Converts integer USD cents to rounded KHR riel display string using the branch exchange rate. */
+export function formatCentsKhr(cents: number, exchangeRateKhr: number): string {
+  const riel = Math.round((cents * exchangeRateKhr) / 100);
+  return `${riel.toLocaleString('en-US')} ៛`;
+}
+
 /** Formats a signed price delta in cents (e.g. +$0.50 or Free). */
 export function formatDeltaCents(cents: number): string {
   if (cents === 0) return '$0.00';
