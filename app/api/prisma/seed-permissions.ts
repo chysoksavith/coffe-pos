@@ -49,6 +49,16 @@ export const PERMISSIONS = [
     description: 'Create and control optional customer-facing display sessions for a branch',
   },
   {
+    key: 'customer:read',
+    group: 'customers',
+    description: 'View customer profiles and loyalty point balances',
+  },
+  {
+    key: 'customer:manage',
+    group: 'customers',
+    description: 'Create, edit, or deactivate customer profiles',
+  },
+  {
     key: 'error-log:read',
     group: 'monitoring',
     description: 'View API and Web error logs and monitoring stats',
@@ -78,6 +88,8 @@ export const ROLE_PERMISSION_PRESETS: Record<string, readonly string[]> = {
     'branch_menu:manage',
     'shift:read',
     'shift:manage',
+    'customer:read',
+    'customer:manage',
     'customer_display:manage',
   ],
   cashier: [
@@ -85,6 +97,8 @@ export const ROLE_PERMISSION_PRESETS: Record<string, readonly string[]> = {
     'menu:read',
     'shift:read',
     'shift:manage',
+    'customer:read',
+    'customer:manage',
     'customer_display:manage',
   ],
   barista: ['branch:read', 'menu:read'],

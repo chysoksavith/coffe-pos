@@ -28,6 +28,26 @@ export const useAuth = () => {
     secure: isSecure,
   });
   const user = useState<AuthUser | null>('auth_user', () => null);
+  const activeBranches = useState<ActiveBranchOption[]>(
+    'active_branches',
+    () => [],
+  );
+  const activeBranchCookie = useCookie<string | null>('coffe_pos_branch_id', {
+    default: () => null,
+    sameSite: 'lax',
+    secure: isSecure,
+  });
+  const persistentTokenCookie = useCookie<string | null>('coffe_pos_token', {
+    default: () => null,
+    sameSite: 'lax',
+    secure: isSecure,
+    maxAge: REMEMBER_ME_MAX_AGE,
+  });
+  const sessionTokenCookie = useCookie<string | null>('coffe_pos_token', {
+    default: () => null,
+    sameSite: 'lax',
+    secure: isSecure,
+  });
 
   /** Writes the auth cookie with either 7-day persistence or session-only lifetime. */
   function writeAuthToken(accessToken: string | null, persistent?: boolean) {
@@ -40,32 +60,17 @@ export const useAuth = () => {
 
     rememberSession.value = usePersistent;
     if (usePersistent) {
-      const persistentCookie = useCookie<string | null>('coffe_pos_token', {
-        default: () => null,
-        sameSite: 'lax',
-        secure: isSecure,
-        maxAge: REMEMBER_ME_MAX_AGE,
-      });
-      persistentCookie.value = accessToken;
+      persistentTokenCookie.value = accessToken;
     } else {
-      const sessionCookie = useCookie<string | null>('coffe_pos_token', {
-        default: () => null,
-        sameSite: 'lax',
-        secure: isSecure,
-      });
-      sessionCookie.value = accessToken;
+      sessionTokenCookie.value = accessToken;
     }
     token.value = accessToken;
   }
 
   /** Resets cached branch switcher state so cross-user branch data never leaks. */
   function resetBranchState() {
-    useState<ActiveBranchOption[]>('active_branches', () => []).value = [];
-    useCookie<string | null>('coffe_pos_branch_id', {
-      default: () => null,
-      sameSite: 'lax',
-      secure: isSecure,
-    }).value = null;
+    activeBranches.value = [];
+    activeBranchCookie.value = null;
   }
 
   /** Signs in with email and password; returns a 2FA challenge when enabled or stores the JWT directly. */

@@ -11,6 +11,7 @@ import { ActivityLogsModule } from './modules/activity-logs/activity-logs.module
 import { BranchesModule } from './modules/branches/branches.module.js';
 import { CategoriesModule } from './modules/categories/categories.module.js';
 import { CustomerDisplayModule } from './modules/customer-display/customer-display.module.js';
+import { CustomersModule } from './modules/customers/customers.module.js';
 import { ErrorLogsModule } from './modules/error-logs/error-logs.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { ModifiersModule } from './modules/modifiers/modifiers.module.js';
@@ -47,6 +48,7 @@ export function isObserveEnabled(): boolean {
     AuthModule,
     BranchesModule,
     CategoriesModule,
+    CustomersModule,
     ModifiersModule,
     ProductsModule,
     UploadsModule,

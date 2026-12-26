@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { CustomerItem } from '~/types/customer';
 import {
   formatCentsKhr,
   formatCentsUsd,
@@ -17,13 +18,14 @@ const props = withDefaults(
     items: PosCartItem[];
     orderType: PosOrderType;
     paymentMethod: PosPaymentMethod;
-    customerName: string;
+    selectedCustomer?: CustomerItem | null;
     branchName?: string | null;
     exchangeRateKhr?: number;
     taxRateBps?: number;
     showCloseButton?: boolean;
   }>(),
   {
+    selectedCustomer: null,
     branchName: null,
     exchangeRateKhr: 4100,
     taxRateBps: 0,
@@ -34,7 +36,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   'update:orderType': [value: PosOrderType];
   'update:paymentMethod': [value: PosPaymentMethod];
-  'update:customerName': [value: string];
+  'select-customer': [];
   increment: [key: string];
   decrement: [key: string];
   remove: [key: string];
@@ -187,24 +189,39 @@ function handleConfirmClear() {
         </button>
       </div>
 
-      <!-- Optional Customer / Cup Name -->
-      <div class="relative">
-        <i
-          class="fa-regular fa-user text-[11px] text-base-content/45 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-        />
-        <input
-          :value="customerName"
-          type="text"
-          class="input input-sm w-full pl-8 rounded-xl bg-base-200/50 border-base-300/70 focus:bg-base-100 text-xs"
-          :placeholder="t('pos.customerNamePlaceholder')"
-          @input="
-            emit(
-              'update:customerName',
-              ($event.target as HTMLInputElement).value,
-            )
-          "
-        />
-      </div>
+      <!-- Customer Selector Trigger -->
+      <button
+        type="button"
+        class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-base-200/60 hover:bg-base-200 border border-base-300/70 hover:border-primary/40 text-left transition-all cursor-pointer"
+        @click="emit('select-customer')"
+      >
+        <div class="flex items-center gap-2 min-w-0">
+          <i
+            :class="
+              selectedCustomer?.isWalkIn !== false
+                ? 'fa-solid fa-person-walking text-primary'
+                : 'fa-regular fa-user text-primary'
+            "
+            class="text-xs shrink-0"
+          />
+          <span class="text-xs font-semibold text-base-content truncate">
+            {{ selectedCustomer?.name ?? t('pos.walkInDefault') }}
+          </span>
+          <UiBadge
+            v-if="selectedCustomer?.isWalkIn"
+            variant="primary"
+            size="xs"
+          >
+            {{ t('customers.walkInBadge') }}
+          </UiBadge>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0 text-[11px] text-base-content/55">
+          <span v-if="selectedCustomer && !selectedCustomer.isWalkIn && selectedCustomer.phone">
+            {{ selectedCustomer.phone }}
+          </span>
+          <i class="fa-solid fa-chevron-right text-[10px]" />
+        </div>
+      </button>
     </div>
 
     <!-- Cart Line Items -->

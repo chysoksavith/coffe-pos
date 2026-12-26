@@ -438,6 +438,19 @@ async function seedStarterCatalog() {
       categoryId: bakeryCat.id,
     },
   });
+
+  // Default Walk-In customer for anonymous POS orders (loyalty points skipped when isWalkIn is true)
+  await prisma.customer.upsert({
+    where: { code: 'WALK-IN' },
+    update: { name: 'Walk-In Customer', isWalkIn: true, isActive: true },
+    create: {
+      code: 'WALK-IN',
+      name: 'Walk-In Customer',
+      isWalkIn: true,
+      isActive: true,
+      pointsBalance: 0,
+    },
+  });
 }
 
 main()

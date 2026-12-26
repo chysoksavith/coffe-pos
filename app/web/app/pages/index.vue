@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ApiResponse } from '~/types/auth';
+import type { CustomerItem } from '~/types/customer';
 import {
   formatCentsKhr,
   formatCentsUsd,
@@ -39,7 +40,7 @@ definePageMeta({
 
 const api = useApi();
 const toast = useToast();
-const { user, isAdmin } = useAuth();
+const { user, isAdmin, hasPermission } = useAuth();
 const { activeBranch, loadBranches } = useActiveBranch();
 const { t, locale } = useI18n();
 const customerDisplay = useCustomerDisplay();
@@ -54,13 +55,16 @@ const onlyAvailable = ref(false);
 const cartItems = ref<PosCartItem[]>([]);
 const orderType = ref<PosOrderType>('DINE_IN');
 const paymentMethod = ref<PosPaymentMethod>('CASH');
-const customerName = ref('');
+const walkInCustomer = ref<CustomerItem | null>(null);
+const selectedCustomer = ref<CustomerItem | null>(null);
+const customerName = computed(() => selectedCustomer.value?.name ?? '');
 
 // Modals & responsive drawer state
 const customizeOpen = ref(false);
 const customizeProduct = ref<BranchMenuItem | null>(null);
 const editingCartItem = ref<PosCartItem | null>(null);
 const checkoutOpen = ref(false);
+const customerModalOpen = ref(false);
 const mobileCartOpen = ref(false);
 const customerDisplayModalOpen = ref(false);
 const completedReceipt = ref<PosPreviewReceipt | null>(null);
@@ -258,7 +262,7 @@ function removeItem(key: string) {
 /** Clears the local POS order state for a fresh ticket. */
 function resetOrder() {
   cartItems.value = [];
-  customerName.value = '';
+  selectedCustomer.value = walkInCustomer.value;
   orderType.value = 'DINE_IN';
   completedReceipt.value = null;
   checkoutOpen.value = false;
@@ -383,9 +387,23 @@ watch(
   { deep: true },
 );
 
+/** Loads the default Walk-In customer so new POS orders start with it selected. */
+async function loadWalkInCustomer() {
+  if (!hasPermission('customer:read')) return;
+  try {
+    const res = await api<ApiResponse<CustomerItem>>('/customers/walk-in');
+    walkInCustomer.value = res.data;
+    if (!selectedCustomer.value) {
+      selectedCustomer.value = res.data;
+    }
+  } catch {
+    // Keep graceful fallback label when Walk-In customer cannot be fetched.
+  }
+}
+
 onMounted(async () => {
   await loadBranches();
-  await loadPosMenu();
+  await Promise.all([loadPosMenu(), loadWalkInCustomer()]);
   if (activeBranch.value?.id) {
     await customerDisplay.restoreForBranch(activeBranch.value.id);
     syncCustomerDisplay();
@@ -644,11 +662,12 @@ onBeforeUnmount(() => {
         <PosOrderPanel
           v-model:order-type="orderType"
           v-model:payment-method="paymentMethod"
-          v-model:customer-name="customerName"
+          :selected-customer="selectedCustomer"
           :items="cartItems"
           :branch-name="menuData?.branch.name ?? activeBranch?.name"
           :exchange-rate-khr="exchangeRateKhr"
           :tax-rate-bps="taxRateBps"
+          @select-customer="customerModalOpen = true"
           @increment="incrementItem"
           @decrement="decrementItem"
           @remove="removeItem"
@@ -722,12 +741,13 @@ onBeforeUnmount(() => {
         <PosOrderPanel
           v-model:order-type="orderType"
           v-model:payment-method="paymentMethod"
-          v-model:customer-name="customerName"
+          :selected-customer="selectedCustomer"
           :items="cartItems"
           :branch-name="menuData?.branch.name ?? activeBranch?.name"
           :exchange-rate-khr="exchangeRateKhr"
           :tax-rate-bps="taxRateBps"
           show-close-button
+          @select-customer="customerModalOpen = true"
           @increment="incrementItem"
           @decrement="decrementItem"
           @remove="removeItem"
@@ -763,6 +783,15 @@ onBeforeUnmount(() => {
       @close="checkoutOpen = false"
       @receipt-ready="handleReceiptReady"
       @completed="resetOrder"
+    />
+
+    <!-- Customer Picker Modal -->
+    <PosCustomerSelectModal
+      :open="customerModalOpen"
+      :selected-customer-id="selectedCustomer?.id"
+      :branch-id="activeBranch?.id"
+      @close="customerModalOpen = false"
+      @select="selectedCustomer = $event"
     />
 
     <!-- Optional Customer Screen (Tablet) Pairing Modal -->

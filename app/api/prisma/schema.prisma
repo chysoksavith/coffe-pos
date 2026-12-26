@@ -56,6 +56,7 @@ model Branch {
   users          UserBranch[]
   branchProducts BranchProduct[]
   shifts         Shift[]
+  customers      Customer[]
 
   @@index([isActive])
 }
@@ -331,4 +332,25 @@ model LoginOtpChallenge {
 
   @@index([userId, createdAt])
   @@index([expiresAt])
+}
+
+model Customer {
+  id                 String   @id @default(cuid())
+  code               String   @unique
+  name               String
+  phone              String?  @unique
+  email              String?
+  pointsBalance      Int      @default(0)
+  isWalkIn           Boolean  @default(false)
+  registeredBranchId String?
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  registeredBranch Branch? @relation(fields: [registeredBranchId], references: [id], onDelete: SetNull)
+
+  @@index([isWalkIn])
+  @@index([isActive])
+  @@index([registeredBranchId])
+  @@index([createdAt])
 }

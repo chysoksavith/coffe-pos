@@ -2,6 +2,9 @@
 export const useApi = () => {
   const config = useRuntimeConfig();
   const token = useCookie<string | null>('coffe_pos_token');
+  const authUser = useState('auth_user');
+  const activeBranches = useState('active_branches');
+  const branchIdCookie = useCookie<string | null>('coffe_pos_branch_id');
   const toast = useToast();
   const { t } = useI18n();
 
@@ -29,9 +32,9 @@ export const useApi = () => {
           url.includes('/auth/logout');
         if (!isAuthEndpoint) {
           token.value = null;
-          useState('auth_user').value = null;
-          useState('active_branches').value = [];
-          useCookie<string | null>('coffe_pos_branch_id').value = null;
+          authUser.value = null;
+          activeBranches.value = [];
+          branchIdCookie.value = null;
           void navigateTo('/login');
         }
         return;

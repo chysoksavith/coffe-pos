@@ -44,7 +44,7 @@ function handleSelect(branchId: string) {
     <ul
       v-if="branches.length > 1"
       tabindex="0"
-      class="dropdown-content z-40 mt-2 w-60 rounded-2xl bg-base-100 border border-base-300/90 shadow-xl p-1.5 flex flex-col gap-0.5"
+      class="dropdown-content z-40 mt-2 w-60 rounded-2xl bg-base-100 border border-base-300/90 shadow-xl p-1.5 space-y-0.5"
     >
       <li v-for="branch in branches" :key="branch.id">
         <button
