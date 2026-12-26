@@ -6,6 +6,7 @@ import { PermissionsGuard } from '../../common/guards/permissions.guard.js';
 import { PrismaModule } from '../../prisma/prisma.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { MailService } from './mail.service.js';
 
 type JwtExpiresIn = NonNullable<JwtModuleOptions['signOptions']>['expiresIn'];
 
@@ -23,7 +24,7 @@ type JwtExpiresIn = NonNullable<JwtModuleOptions['signOptions']>['expiresIn'];
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtAuthGuard, PermissionsGuard],
+  providers: [AuthService, MailService, JwtAuthGuard, PermissionsGuard],
   exports: [JwtModule, JwtAuthGuard],
 })
 export class AuthModule {}

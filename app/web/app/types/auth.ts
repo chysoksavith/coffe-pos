@@ -86,6 +86,23 @@ export interface AuthUser {
   impersonatedBy?: ImpersonatorSummary | null;
 }
 
+export interface LoginChallengePayload {
+  requiresTwoFactor: true;
+  challengeToken: string;
+  maskedEmail: string;
+  expiresInSeconds: number;
+  resendCooldownSeconds: number;
+  emailDeliveryEnabled: boolean;
+}
+
+export interface LoginDirectPayload {
+  requiresTwoFactor?: false;
+  accessToken: string;
+  user: AuthUser;
+}
+
+export type LoginResponsePayload = LoginDirectPayload | LoginChallengePayload;
+
 export interface PermissionItem {
   id: string;
   key: string;

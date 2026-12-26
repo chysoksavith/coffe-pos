@@ -27,6 +27,11 @@
       "type": "string"
     },
     {
+      "key": "challengeToken",
+      "value": "",
+      "type": "string"
+    },
+    {
       "key": "branchId",
       "value": "",
       "type": "string"
@@ -98,6 +103,9 @@
                   "const json = pm.response.json();",
                   "if (json && json.data && json.data.accessToken) {",
                   "  pm.collectionVariables.set('accessToken', json.data.accessToken);",
+                  "}",
+                  "if (json && json.data && json.data.challengeToken) {",
+                  "  pm.collectionVariables.set('challengeToken', json.data.challengeToken);",
                   "}"
                 ]
               }
@@ -118,7 +126,77 @@
               "host": ["{{baseUrl}}"],
               "path": ["auth", "login"]
             },
-            "description": "Signs in and automatically saves accessToken to the collection variable."
+            "description": "Signs in and automatically saves accessToken (or challengeToken when 2FA is enabled) to collection variables."
+          },
+          "response": []
+        },
+        {
+          "name": "Verify Login OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json && json.data && json.data.accessToken) {",
+                  "  pm.collectionVariables.set('accessToken', json.data.accessToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challengeToken\": \"{{challengeToken}}\",\n  \"code\": \"123456\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login/verify-otp",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login", "verify-otp"]
+            },
+            "description": "Verifies the 6-digit 2FA email OTP code and saves accessToken."
+          },
+          "response": []
+        },
+        {
+          "name": "Resend Login OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json && json.data && json.data.challengeToken) {",
+                  "  pm.collectionVariables.set('challengeToken', json.data.challengeToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challengeToken\": \"{{challengeToken}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login/resend-otp",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login", "resend-otp"]
+            },
+            "description": "Resends a fresh 6-digit 2FA OTP code subject to cooldown and rate limits, and updates challengeToken."
           },
           "response": []
         },
@@ -133,6 +211,9 @@
                   "const json = pm.response.json();",
                   "if (json && json.data && json.data.accessToken) {",
                   "  pm.collectionVariables.set('accessToken', json.data.accessToken);",
+                  "}",
+                  "if (json && json.data && json.data.challengeToken) {",
+                  "  pm.collectionVariables.set('challengeToken', json.data.challengeToken);",
                   "}"
                 ]
               }
@@ -227,6 +308,9 @@
                   "const json = pm.response.json();",
                   "if (json && json.data && json.data.accessToken) {",
                   "  pm.collectionVariables.set('accessToken', json.data.accessToken);",
+                  "}",
+                  "if (json && json.data && json.data.challengeToken) {",
+                  "  pm.collectionVariables.set('challengeToken', json.data.challengeToken);",
                   "}"
                 ]
               }
@@ -255,6 +339,9 @@
                   "const json = pm.response.json();",
                   "if (json && json.data && json.data.accessToken) {",
                   "  pm.collectionVariables.set('accessToken', json.data.accessToken);",
+                  "}",
+                  "if (json && json.data && json.data.challengeToken) {",
+                  "  pm.collectionVariables.set('challengeToken', json.data.challengeToken);",
                   "}"
                 ]
               }

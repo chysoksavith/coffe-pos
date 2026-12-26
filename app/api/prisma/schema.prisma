@@ -23,10 +23,11 @@ model User {
   roleId String
   role   Role   @relation(fields: [roleId], references: [id])
 
-  branches      UserBranch[]
-  shifts        Shift[]        @relation("CashierShifts")
-  cashMovements CashMovement[] @relation("CreatedCashMovements")
-  activityLogs  ActivityLog[]
+  branches          UserBranch[]
+  shifts            Shift[]             @relation("CashierShifts")
+  cashMovements     CashMovement[]      @relation("CreatedCashMovements")
+  activityLogs      ActivityLog[]
+  loginOtpChallenges LoginOtpChallenge[]
 
   @@index([roleId])
   @@index([createdAt])
@@ -310,4 +311,24 @@ model ActivityLog {
   @@index([userId, createdAt])
   @@index([action, createdAt])
   @@index([createdAt])
+}
+
+model LoginOtpChallenge {
+  id          String    @id @default(cuid())
+  userId      String
+  tokenHash   String    @unique
+  codeHash    String
+  rememberMe  Boolean   @default(true)
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5)
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  lastSentAt  DateTime  @default(now())
+  ipAddress   String?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
 }

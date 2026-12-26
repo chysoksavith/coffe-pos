@@ -1,4 +1,10 @@
-import type { ActiveBranchOption, ApiResponse, AuthUser } from '~/types/auth';
+import type {
+  ActiveBranchOption,
+  ApiResponse,
+  AuthUser,
+  LoginChallengePayload,
+  LoginResponsePayload,
+} from '~/types/auth';
 
 interface AuthPayload {
   accessToken: string;
@@ -62,16 +68,64 @@ export const useAuth = () => {
     }).value = null;
   }
 
-  /** Signs in with email and password and stores the session or 7-day cookie token. */
-  async function login(email: string, password: string, rememberMe = true) {
-    const res = await api<ApiResponse<AuthPayload>>('/auth/login', {
+  /** Signs in with email and password; returns a 2FA challenge when enabled or stores the JWT directly. */
+  async function login(
+    email: string,
+    password: string,
+    rememberMe = true,
+  ): Promise<
+    | { requiresTwoFactor: true; challenge: LoginChallengePayload }
+    | { requiresTwoFactor: false; user: AuthUser }
+  > {
+    const res = await api<ApiResponse<LoginResponsePayload>>('/auth/login', {
       method: 'POST',
       body: { email, password, rememberMe },
+    });
+
+    if (res.data.requiresTwoFactor) {
+      return {
+        requiresTwoFactor: true,
+        challenge: res.data,
+      };
+    }
+
+    resetBranchState();
+    writeAuthToken(res.data.accessToken, rememberMe);
+    user.value = res.data.user;
+    return {
+      requiresTwoFactor: false,
+      user: res.data.user,
+    };
+  }
+
+  /** Completes 2FA login by verifying the 6-digit OTP code and storing the returned JWT. */
+  async function verifyLoginOtp(
+    challengeToken: string,
+    code: string,
+    rememberMe = true,
+  ): Promise<AuthUser> {
+    const res = await api<ApiResponse<AuthPayload>>('/auth/login/verify-otp', {
+      method: 'POST',
+      body: { challengeToken, code },
     });
     resetBranchState();
     writeAuthToken(res.data.accessToken, rememberMe);
     user.value = res.data.user;
     return res.data.user;
+  }
+
+  /** Requests a fresh 6-digit login OTP for an active 2FA challenge. */
+  async function resendLoginOtp(
+    challengeToken: string,
+  ): Promise<LoginChallengePayload> {
+    const res = await api<ApiResponse<LoginChallengePayload>>(
+      '/auth/login/resend-otp',
+      {
+        method: 'POST',
+        body: { challengeToken },
+      },
+    );
+    return res.data;
   }
 
   /** Registers a new staff user and stores the returned token. */
@@ -193,6 +247,8 @@ export const useAuth = () => {
     isImpersonating,
     canManageAllBranches,
     login,
+    verifyLoginOtp,
+    resendLoginOtp,
     register,
     fetchMe,
     logout,
